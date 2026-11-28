@@ -1,0 +1,71 @@
+# Oil Boom Planner
+
+Tool web untuk merencanakan kebutuhan **oil boom** di sekeliling platform, well, GTS, flare, atau area kerja lain, supaya kalau terjadi tumpahan (spill) saat pekerjaan, minyak tetap tertahan di dalam lingkaran boom.
+
+Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai **offline** setelah pernah dibuka sekali.
+
+## Fitur
+
+1. **Gambar area / struktur**
+   - Persegi panjang (platform, deck, GTS)
+   - Segitiga sama kaki (flare): input *alas + kaki*, *alas + tinggi*, atau *kaki + sudut puncak*
+   - Segitiga 3 sisi, lingkaran (sumur/caisson/tangki), poligon beraturan (jacket segi-n)
+   - Bentuk bebas: ketuk titik demi titik di kanvas
+   - Geser objek, putar (tombol bulat kuning), snap grid 0,5 m, ukuran sisi & sudut tampil di kanvas
+   - Beberapa objek sekaligus (mis. platform + jembatan + flare), dilingkari satu boom
+2. **Stok oil boom**: daftar jenis boom (panjang per segmen + jumlah unit)
+   - **Otomatis**: dicarikan kombinasi stok terbaik (sisa paling sedikit atau segmen paling sedikit)
+   - **Manual**: coba sendiri dengan tombol − / + (misal cukup 1 atau perlu 2?)
+3. **Hasil & simulasi**
+   - Status CUKUP / KURANG, kekurangan ditandai garis merah di kanvas
+   - Rincian rumus, tabel "jika pakai satu jenis saja", urutan pemasangan segmen
+   - Animasi kapal menarik boom satu per satu, dengan titik sambungan dan nomor segmen
+4. **Bagikan & laporan**: link rencana (WhatsApp/email), ekspor PNG, cetak/PDF, simpan/buka file `.json`, undo/redo, simpan otomatis di perangkat.
+
+## Rumus
+
+```
+L = (K + 2π·d) × (1 + slack)
+```
+
+- **K**: keliling garis luar semua struktur (convex hull, seperti karet gelang yang melingkari semua objek)
+- **d**: jarak aman boom dari struktur. Di tiap sudut boom membentuk busur, jadi total tambahannya 2π·d
+- **slack**: cadangan panjang karena boom tidak bisa ditarik lurus kencang (arus, angin)
+- Jumlah segmen satu jenis = ⌈ L ÷ (panjang segmen − overlap per sambungan) ⌉
+
+Contoh: flare segitiga sama kaki alas 6 m, kaki 8 m, jarak aman 2 m, slack 10%
+→ K = 22 m, lintasan = 22 + 12,57 = 34,57 m, **L = 38,02 m**
+→ boom 15 m perlu **3 unit**. Kalau stok cuma 2 unit (30 m), statusnya kurang 8 m.
+
+> Nilai jarak aman, slack, dan overlap konektor hanya asumsi perencanaan. Sesuaikan dengan SOP oil spill response di lokasi kerja.
+
+## Mengaktifkan GitHub Pages
+
+1. Gabungkan (merge) branch ini ke `main`.
+2. Buka repo di GitHub, lalu **Settings → Pages**.
+3. Di bagian **Build and deployment**, pilih *Source*: **Deploy from a branch**, lalu *Branch*: **main** dan folder **/ (root)**, kemudian **Save**.
+4. Tunggu 1–2 menit. Link akan muncul di halaman itu, formatnya `https://<user-atau-org>.github.io/<nama-repo>/`.
+
+Di HP, buka link tersebut lalu pilih **Add to Home Screen** supaya tampil seperti aplikasi.
+
+## Menjalankan secara lokal
+
+Tidak perlu build. Buka `index.html` langsung di browser, atau jalankan server kecil:
+
+```bash
+python3 -m http.server 8000
+```
+
+lalu buka `http://localhost:8000`.
+
+## Struktur file
+
+```
+index.html            halaman utama
+css/style.css         tampilan (responsif desktop/HP + cetak)
+js/geometry.js        convex hull, lintasan offset, sampling path
+js/optimizer.js       pemilihan kombinasi segmen boom (dynamic programming)
+js/app.js             UI, kanvas SVG, simulasi, ekspor
+sw.js                 service worker (mode offline)
+manifest.webmanifest  ikon & info "Add to Home Screen"
+```

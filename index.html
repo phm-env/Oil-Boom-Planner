@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Oil Boom Planner</title>
+  <meta name="description" content="Perencanaan kebutuhan oil boom: gambar area/platform, cek stok boom, dan lihat simulasi pemasangan.">
+  <meta name="theme-color" content="#0b3954">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon.svg" alt="" width="34" height="34">
+      <div class="brand-text">
+        <h1>Oil Boom Planner</h1>
+        <span>Perencanaan &amp; simulasi pemasangan oil boom</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="examples">
+        <span class="sr-only">Muat contoh</span>
+        <select id="exampleSelect">
+          <option value="">Contoh…</option>
+        </select>
+      </label>
+      <button class="tbtn" id="btnShare" title="Bagikan rencana (link)"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Bagikan</span></button>
+      <div class="menu-wrap">
+        <button class="tbtn" id="btnMenu" aria-haspopup="true" aria-expanded="false" title="Menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menu</span></button>
+        <div class="menu" id="menu" hidden>
+          <button data-menu="new"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/></svg>Rencana baru (kosong)</button>
+          <button data-menu="save"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Simpan ke file (.json)</button>
+          <button data-menu="open"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Buka file (.json)</button>
+          <button data-menu="png"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>Ekspor gambar (PNG)</button>
+          <button data-menu="print"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Cetak / simpan PDF</button>
+          <button data-menu="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Panduan &amp; rumus</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="stage" id="stage" aria-label="Kanvas rencana">
+      <svg id="canvas" role="img" aria-label="Gambar area dan lintasan oil boom"></svg>
+      <button class="status-chip" id="statusChip" type="button"></button>
+
+      <div class="stage-tools" role="toolbar" aria-label="Alat kanvas">
+        <button class="tool" data-tool="zoomin" title="Perbesar"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M11 8v6M8 11h6"/></svg></button>
+        <button class="tool" data-tool="zoomout" title="Perkecil"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3M8 11h6"/></svg></button>
+        <button class="tool" data-tool="fit" title="Tampilkan semua"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button class="tool on" data-tool="snap" title="Snap ke grid 0,5 m"><svg viewBox="0 0 24 24"><path d="M6 3v8a6 6 0 0 0 12 0V3"/><path d="M6 7h4M14 7h4"/></svg></button>
+        <span class="tool-sep"></span>
+        <button class="tool" data-tool="undo" title="Urungkan (Ctrl+Z)"><svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+        <button class="tool" data-tool="redo" title="Ulangi (Ctrl+Y)"><svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+        <span class="tool-sep"></span>
+        <button class="tool accent" data-tool="play" title="Putar simulasi pemasangan"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg></button>
+      </div>
+
+      <div class="draw-bar" id="drawBar" hidden>
+        <span id="drawInfo">Ketuk kanvas untuk menambah titik</span>
+        <div>
+          <button class="btn sm" data-draw="undo">Hapus titik</button>
+          <button class="btn sm ghost" data-draw="cancel">Batal</button>
+          <button class="btn sm primary" data-draw="done">Selesai</button>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" id="panel">
+      <nav class="tabs" role="tablist">
+        <button role="tab" data-tab="area" class="on"><b>1</b> Area</button>
+        <button role="tab" data-tab="stock"><b>2</b> Stok Boom</button>
+        <button role="tab" data-tab="result"><b>3</b> Hasil <i class="tab-dot" id="resultDot"></i></button>
+      </nav>
+      <div class="tab-body" id="tab-area" role="tabpanel"></div>
+      <div class="tab-body" id="tab-stock" role="tabpanel" hidden></div>
+      <div class="tab-body" id="tab-result" role="tabpanel" hidden>
+        <div id="resultDynamic"></div>
+        <section class="card">
+          <h3>Simulasi &amp; Tampilan</h3>
+          <button class="btn primary block" data-act="play"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg> Putar simulasi pemasangan</button>
+          <label class="field">
+            <span>Posisi sambungan pertama (titik awal) <output id="startPosOut"></output></span>
+            <input type="range" min="0" max="100" step="1" data-scope="g" data-key="startPos">
+          </label>
+          <label class="field">
+            <span>Jika panjang boom berlebih, tampilkan sebagai</span>
+            <select data-scope="g" data-key="excessView">
+              <option value="expand">Lingkaran melebar (boom mengambang lebih jauh)</option>
+              <option value="overlap">Ujung ditumpuk / overlap di titik awal</option>
+            </select>
+          </label>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <input type="file" id="fileInput" accept=".json,application/json" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <dialog id="helpDialog">
+    <form method="dialog" class="dlg">
+      <header><h2>Panduan Oil Boom Planner</h2><button class="icon-btn" value="close" aria-label="Tutup">✕</button></header>
+      <div class="dlg-body">
+        <h3>Langkah</h3>
+        <ol>
+          <li><b>Area</b> – tambahkan struktur yang mau dilingkari: persegi panjang (platform/GTS), segitiga sama kaki (flare), segitiga 3 sisi, lingkaran (sumur/caisson), poligon beraturan, atau gambar bebas titik-demi-titik. Geser objek di kanvas, putar dengan tombol bulat di atas objek.</li>
+          <li>Isi <b>jarak aman</b> (jarak boom dari tepi struktur) dan <b>kelonggaran/slack</b> (cadangan panjang karena boom tidak bisa ditarik lurus kencang, arus, angin).</li>
+          <li><b>Stok Boom</b> – masukkan jenis boom (panjang per segmen) dan jumlah unit tersedia. Pilih mode <i>Otomatis</i> (dicarikan kombinasi terbaik) atau <i>Manual</i> (coba sendiri 1, 2, 3 segmen…).</li>
+          <li><b>Hasil</b> – lihat apakah stok cukup, berapa segmen yang dibutuhkan, dan putar <b>simulasi pemasangan</b>.</li>
+        </ol>
+        <h3>Rumus</h3>
+        <p class="formula">L = (K + 2π·d) × (1 + slack)</p>
+        <ul>
+          <li><b>K</b> = keliling garis luar seluruh struktur (convex hull – seperti karet gelang yang melingkari semua objek).</li>
+          <li><b>d</b> = jarak aman boom dari struktur. Di setiap sudut boom membentuk busur, sehingga total tambahan = 2π·d.</li>
+          <li><b>Jumlah segmen</b> satu jenis = ⌈ L ÷ (panjang segmen − kehilangan per sambungan) ⌉.</li>
+        </ul>
+        <h3>Catatan</h3>
+        <ul>
+          <li>Nilai slack, jarak aman, dan overlap konektor hanyalah asumsi perencanaan – sesuaikan dengan SOP / prosedur oil spill response di lokasi kerja.</li>
+          <li>Data tersimpan otomatis di perangkat ini. Gunakan <b>Bagikan</b> untuk mengirim link rencana ke rekan kerja, atau <b>Ekspor PNG</b> untuk lampiran laporan / WhatsApp.</li>
+          <li>Setelah dibuka sekali, aplikasi tetap bisa dipakai tanpa internet (offline).</li>
+        </ul>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="printArea" aria-hidden="true"></div>
+
+  <script src="js/geometry.js"></script>
+  <script src="js/optimizer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
