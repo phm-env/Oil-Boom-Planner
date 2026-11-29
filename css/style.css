@@ -464,9 +464,6 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
 .ld-title { margin: 0; font-size: clamp(38px, 6.4vw, 76px); line-height: 1; font-weight: 900; letter-spacing: -1px; text-shadow: 0 4px 30px rgba(0, 0, 0, .4); }
 .ld-title span { background: linear-gradient(90deg, #fbbf24, #f97316 45%, #22d3ee); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .ld-sub { margin: 18px 0 0; font-size: clamp(15px, 1.6vw, 18px); line-height: 1.55; color: #cbd5e1; max-width: 520px; }
-.ld-feats { list-style: none; padding: 0; margin: 22px 0 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.ld-feats li { background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); padding: 7px 12px; border-radius: 99px; font-size: 13.5px; font-weight: 600; }
-.ld-feats b { margin-right: 4px; }
 .ld-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .ld-btn { height: 52px; padding: 0 24px; border-radius: 14px; font-size: 16px; font-weight: 800; display: inline-flex; align-items: center; gap: 10px; border: 0; transition: transform .15s, box-shadow .15s, background .15s; }
 .ld-btn:hover { transform: translateY(-2px); }
@@ -522,9 +519,7 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
   .ld-org img { height: 24px; }
   .ld-app { width: 38px; height: 38px; }
   .ld-sub { margin-top: 12px; }
-  .ld-feats { display: none; }
-  .ld-feats li { font-size: 12.5px; padding: 6px 10px; }
-  .ld-actions { margin-top: 16px; gap: 10px; }
+      .ld-actions { margin-top: 16px; gap: 10px; }
   .ld-btn { flex: 1 1 100%; justify-content: center; height: 50px; padding: 0 14px; font-size: 15.5px; white-space: nowrap; }
   .ld-logos { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 16px; margin: 0; }
   .ld-content { bottom: calc(52px + env(safe-area-inset-bottom)); }

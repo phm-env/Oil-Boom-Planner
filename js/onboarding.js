@@ -122,14 +122,11 @@
         <p class="ld-eyebrow ld-in" style="--d:.25s">Swamp delta &amp; offshore oil spill preparedness</p>
         <h1 class="ld-title ld-in" style="--d:.4s">Oil Boom <span>Planner</span></h1>
         <p class="ld-sub ld-in" style="--d:.6s">Rencanakan jumlah oil boom, titik tambat, dan lihat simulasi pemasangannya sebelum turun ke lapangan, supaya kebutuhan &amp; penambatan lebih akurat dan pas.</p>
-        <ul class="ld-feats ld-in" style="--d:.8s">
-          <li><b>📐</b> Hitung kebutuhan</li><li><b>⚓</b> Atur tambatan</li><li><b>🌊</b> Simulasi ombak</li><li><b>📄</b> Laporan PDF/Word</li>
-        </ul>
-        <div class="ld-actions ld-in" style="--d:1s">
+        <div class="ld-actions ld-in" style="--d:.8s">
           <button class="ld-btn primary" data-ld="start">Mulai Merencanakan <span aria-hidden="true">→</span></button>
           <button class="ld-btn ghost" data-ld="tour"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5l6 3.5-6 3.5z"/></svg> Lihat Tutorial</button>
         </div>
-        <label class="ld-skip ld-in" style="--d:1.15s"><input type="checkbox" data-ld="skip"> Langsung buka aplikasi saat dibuka lagi</label>
+        <label class="ld-skip ld-in" style="--d:.95s"><input type="checkbox" data-ld="skip"> Langsung buka aplikasi saat dibuka lagi</label>
       </div>
       <div class="ld-foot">PT Pertamina Hulu Mahakam · dibuat oleh Muhammad Afifani Romadhan</div>`;
     fitScene();
@@ -172,7 +169,7 @@
 
   /* ======================= TUTORIAL ======================= */
   const STEPS = [
-    { title: 'Selamat datang 👋', text: 'Tutorial singkat ini menunjukkan alur kerja: <b>1 · Area</b> → <b>2 · Stok</b> → <b>3 · Tambat</b> → <b>4 · Hasil</b>. Kamu bisa lewati kapan saja dan membukanya lagi dari <b>Menu → Tutorial cara pakai</b>.' },
+    { title: 'Selamat datang', text: 'Tutorial singkat ini menunjukkan alur kerja: <b>1 · Area</b> → <b>2 · Stok</b> → <b>3 · Tambat</b> → <b>4 · Hasil</b>. Kamu bisa lewati kapan saja dan membukanya lagi dari <b>Menu → Tutorial cara pakai</b>.' },
     { target: '#stage', title: 'Kanvas rencana', text: 'Di sini area, lintasan boom, dan simulasi ditampilkan. <b>Geser</b> objek untuk memindah, tombol bulat kuning untuk <b>memutar</b>, <b>scroll / cubit</b> untuk zoom. Garis putus-putus = lintasan paling rapat sejauh jarak aman.', place: 'left' },
     { tab: 'area', target: '#cardShapes', title: '1 · Gambar struktur / area', text: 'Pilih bentuk: platform (persegi), flare (segitiga sama kaki), sumur (lingkaran), jacket, atau <b>gambar bebas</b>. <b>Tiang / Deret Tiang</b> adalah penghalang padat yang tidak bisa ditembus boom.' },
     { tab: 'area', target: '#cardParams', title: 'Jarak aman, slack & lapis', text: '<b>Jarak aman</b> = jarak boom dari struktur. <b>Slack</b> = cadangan panjang karena boom tidak bisa ditarik lurus. Pilih <b>2–3 lapis</b> bila butuh boom cadangan jika lapis 1 bocor.' },
@@ -183,7 +180,7 @@
     { tab: 'moor', target: '[data-tool=wave]', title: 'Simulasi ombak & arus', text: 'Tekan tombol ini untuk melihat boom bergerak kena ombak & arus. Atur tinggi ombak, kekuatan arus, dan arahnya di tab Tambat. Boom bisa masuk ke bawah struktur rangka, tetapi tertahan oleh struktur padat & tiang.', place: 'left' },
     { target: '#statusChip', title: 'Status kebutuhan', text: 'Ringkasan selalu terlihat: <b>CUKUP / KURANG</b>, kebutuhan, dan komposisi boom. Ketuk untuk membuka tab Hasil.', place: 'bottom' },
     { tab: 'result', target: '#cardExport', title: '4 · Hasil & laporan', text: 'Lihat rincian perhitungan, urutan pemasangan, lalu ekspor laporan <b>PDF / Word</b> siap cetak lengkap dengan kop logo dan kolom tanda tangan.' },
-    { target: '#btnMenu', title: 'Menu', text: 'Simpan / buka file rencana, <b>install aplikasi</b>, buka tutorial ini lagi, atau lihat halaman pembuka. Selamat merencanakan! 🎉', place: 'bottom' }
+    { target: '#btnMenu', title: 'Menu', text: 'Simpan / buka file rencana, <b>install aplikasi</b>, buka tutorial ini lagi, atau lihat halaman pembuka. Selamat merencanakan.', place: 'bottom' }
   ];
   let tour = null;
 

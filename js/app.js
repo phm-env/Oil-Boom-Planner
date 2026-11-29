@@ -2122,7 +2122,7 @@
   }
   function setupInstall() {
     window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstallUI(); });
-    window.addEventListener('appinstalled', () => { installEvt = null; updateInstallUI(); toast('Oil Boom Planner berhasil di-install 🎉'); });
+    window.addEventListener('appinstalled', () => { installEvt = null; updateInstallUI(); toast('Oil Boom Planner berhasil di-install'); });
     $('#btnInstall').addEventListener('click', installApp);
     document.addEventListener('click', e => { if (e.target.closest('[data-install]')) installApp(); });
     updateInstallUI();
