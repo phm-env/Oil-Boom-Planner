@@ -8,13 +8,17 @@
   <meta name="theme-color" content="#0b3954">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Oil Boom">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <span class="org-logo" title="PT Pertamina Hulu Mahakam"><img src="assets/pertamina-logo.png" alt="Pertamina Hulu Mahakam" width="37" height="28"></span>
+      <span class="org-logo" title="PT Pertamina Hulu Mahakam"><img src="assets/pertamina-logo.png" alt="Pertamina Hulu Mahakam" width="104" height="28"></span>
       <span class="brand-sep" aria-hidden="true"></span>
       <img class="app-logo" src="icons/icon.svg" alt="" width="34" height="34">
       <div class="brand-text">
@@ -29,6 +33,7 @@
           <option value="">Contoh…</option>
         </select>
       </label>
+      <button class="tbtn install-btn" id="btnInstall" hidden title="Install aplikasi di perangkat ini"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg><span>Install</span></button>
       <button class="tbtn" id="btnAbout" title="Tentang aplikasi, kontak &amp; donasi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg><span>Tentang</span></button>
       <button class="tbtn" id="btnShare" title="Bagikan rencana (link)"><svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg><span>Bagikan</span></button>
       <div class="menu-wrap">
@@ -41,6 +46,7 @@
           <button data-menu="docx"><svg viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 12l1.5 6 2.5-4.5 2.5 4.5L16 12"/></svg>Ekspor laporan Word (.docx)</button>
           <button data-menu="png"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>Ekspor gambar (PNG)</button>
           <button data-menu="print"><svg viewBox="0 0 24 24"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>Cetak / simpan PDF</button>
+          <button data-menu="install" class="menu-install"><svg viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg>Install aplikasi (PWA)</button>
           <button data-menu="about"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Tentang, kontak &amp; donasi</button>
           <button data-menu="help"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17.5v.01"/></svg>Panduan &amp; rumus</button>
         </div>
@@ -147,8 +153,9 @@
       <div class="dlg-body about">
         <div class="about-logos">
           <span class="org-logo lg"><img src="assets/pertamina-logo.png" alt="Pertamina Hulu Mahakam"></span>
+          <span class="about-x" aria-hidden="true"></span>
           <img src="icons/icon.svg" alt="Oil Boom Planner" class="about-app">
-          <div><b>Oil Boom Planner</b><span>PT Pertamina Hulu Mahakam</span></div>
+          <div><b>Oil Boom Planner</b><span>Perencanaan &amp; simulasi pemasangan oil boom</span></div>
         </div>
         <p class="about-desc">Tools ini dibuat untuk mempermudah dalam memvisualkan perencanaan pemasangan oil boom pada pekerjaan yang membutuhkan oil boom, khususnya di area <b>swamp delta</b> atau <b>offshore</b>, supaya perencanaan jumlah kebutuhan oil boom dan penambatan bisa lebih akurat dan pas.</p>
         <div class="about-author">
@@ -157,14 +164,38 @@
         </div>
         <h3>Kontak, tanya-tanya &amp; saran</h3>
         <div class="about-links">
-          <a class="btn" href="https://muhammad-afifani.github.io/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>Portofolio</a>
-          <a class="btn" id="aboutEmail" href="#" hidden><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Kirim email</a>
+          <a class="btn" href="https://muhammad-afifani.github.io/Portofolio" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/></svg>Portofolio</a>
+          <a class="btn" id="aboutEmail" href="mailto:mk.muhammad.romadhan@pertamina.com?subject=Oil%20Boom%20Planner%20%E2%80%93%20pertanyaan%20%2F%20saran"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>Kirim email</a>
         </div>
+        <p class="about-mail">mk.muhammad.romadhan@pertamina.com</p>
+        <h3>Install sebagai aplikasi</h3>
+        <p>Pasang di HP / laptop supaya bisa dibuka dari layar utama seperti aplikasi biasa, dan tetap jalan tanpa internet di lapangan.</p>
+        <div class="about-links"><button type="button" class="btn primary" data-install><svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg>Install aplikasi</button></div>
         <h3>Donasi</h3>
         <p>Jika tools ini bermanfaat, dukung pengembangannya lewat donasi <b>QRIS</b> (bisa dari semua e-wallet / m-banking).</p>
         <a class="qris" href="assets/qris-donasi.webp" target="_blank" rel="noopener"><img src="assets/qris-donasi.webp" alt="QRIS donasi Ifan Creative" loading="lazy"></a>
         <div class="about-links"><a class="btn" href="assets/qris-donasi.webp" download="QRIS-donasi-Oil-Boom-Planner.webp"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Simpan gambar QRIS</a></div>
+        <h3>Makna logo</h3>
+        <div class="logo-meaning">
+          <img src="icons/icon.svg" alt="">
+          <ul>
+            <li><b>Cincin 3 segmen berwarna</b> – oil boom yang direncanakan per segmen untuk menahan tumpahan.</li>
+            <li><b>Tetes minyak di tengah</b> – tumpahan yang tertahan di dalam lingkaran, tidak menyebar.</li>
+            <li><b>Jangkar</b> – penambatan yang tepat agar boom tetap pada posisinya.</li>
+            <li><b>Gelombang</b> – perairan swamp delta &amp; offshore tempat boom bekerja.</li>
+          </ul>
+        </div>
         <p class="about-ver">Terima kasih 🙏 · Oil Boom Planner</p>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="installDialog">
+    <form method="dialog" class="dlg">
+      <header><h2>Install Oil Boom Planner</h2><button class="icon-btn" value="close" aria-label="Tutup">✕</button></header>
+      <div class="dlg-body">
+        <div class="install-head"><img src="icons/icon.svg" alt=""><div><b>Oil Boom Planner</b><span>Bisa dipakai offline setelah di-install</span></div></div>
+        <div id="installSteps"></div>
       </div>
     </form>
   </dialog>

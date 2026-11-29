@@ -1,9 +1,11 @@
-/* Service worker sederhana: aplikasi tetap bisa dibuka tanpa internet */
-const CACHE = 'oil-boom-planner-v3';
+/* Service worker: aplikasi tetap bisa dibuka tanpa internet & bisa di-install (PWA) */
+const CACHE = 'oil-boom-planner-v4';
 const ASSETS = [
   './', 'index.html', 'css/style.css',
   'js/geometry.js', 'js/optimizer.js', 'js/report.js', 'js/app.js',
-  'manifest.webmanifest', 'assets/pertamina-logo.png', 'assets/qris-donasi.webp', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
+  'manifest.webmanifest', 'assets/pertamina-logo.png', 'assets/qris-donasi.webp',
+  'icons/icon.svg', 'icons/icon-maskable.svg', 'icons/icon-192.png', 'icons/icon-512.png',
+  'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));

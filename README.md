@@ -1,6 +1,6 @@
 # Oil Boom Planner
 
-*PT Pertamina Hulu Mahakam · dibuat oleh **Muhammad Afifani Romadhan** ([portofolio](https://muhammad-afifani.github.io/))*
+*PT Pertamina Hulu Mahakam · dibuat oleh **Muhammad Afifani Romadhan** ([portofolio](https://muhammad-afifani.github.io/Portofolio) · mk.muhammad.romadhan@pertamina.com)*
 
 Tools ini dibuat untuk mempermudah dalam memvisualkan perencanaan pemasangan oil boom pada pekerjaan yang membutuhkan oil boom, khususnya di area swamp delta atau offshore, supaya perencanaan jumlah kebutuhan oil boom dan penambatan bisa lebih akurat dan pas.
 
@@ -28,6 +28,7 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
    - Boom digambar **kendur melengkung** di antara titik tambat; panjang gambar = panjang boom sebenarnya
    - **Simulasi ombak & arus** (tinggi ombak, kekuatan arus, arah datang): bagian yang tidak ditambat bergerak, titik tambat diam
    - Struktur bisa diset **padat** atau **rangka terbuka (kaki-kaki)**: pada rangka terbuka, boom yang kurang tambatan bisa terdorong masuk ke bawah struktur; pada struktur padat boom tertahan di tepinya
+   - **Tiang / penghalang padat** dan **deret tiang** (pancang, dolphin, pelampung): tidak ikut dilingkari, tidak bisa ditembus boom – boom terlihat menabrak, tertahan, atau membelok di sekitarnya; bisa juga jadi titik ikat tali
    - Tabel bentang antar titik tambat: panjang, lengkung kendur, ayunan ombak, dan peringatan bila melebihi jarak aman
 4. **Hasil & simulasi**
    - Status CUKUP / KURANG, kekurangan ditandai garis merah di kanvas
@@ -42,6 +43,10 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
 ## Tentang, kontak & donasi
 
 Tombol **Tentang** di aplikasi berisi deskripsi tools, pembuat, link portofolio, dan QRIS donasi bila tools ini bermanfaat. Logo PT Pertamina Hulu Mahakam dan logo tools tampil di header aplikasi serta di kop laporan PDF / Word / cetak.
+
+## Logo
+
+Logo Oil Boom Planner: **cincin boom 3 segmen berwarna** (perencanaan segmen & penahanan tumpahan), **tetes minyak** di tengah (tumpahan yang tertahan), **jangkar** (penambatan), dan **gelombang** (perairan swamp delta / offshore).
 
 ## Rumus
 
@@ -67,7 +72,14 @@ Contoh: flare segitiga sama kaki alas 6 m, kaki 8 m, jarak aman 2 m, slack 10%
 3. Di bagian **Build and deployment**, pilih *Source*: **Deploy from a branch**, lalu *Branch*: **main** dan folder **/ (root)**, kemudian **Save**.
 4. Tunggu 1–2 menit. Link akan muncul di halaman itu, formatnya `https://<user-atau-org>.github.io/<nama-repo>/`.
 
-Di HP, buka link tersebut lalu pilih **Add to Home Screen** supaya tampil seperti aplikasi.
+### Install sebagai aplikasi (PWA)
+
+Setelah dibuka dari link GitHub Pages (https), aplikasi bisa di-install:
+
+- **Chrome / Edge (desktop & Android)**: tombol **Install** di header / Menu → *Install aplikasi*, atau ikon install di address bar.
+- **iPhone / iPad (Safari)**: tombol *Bagikan* → **Tambah ke Layar Utama**. Panduan juga muncul di Menu → *Install aplikasi*.
+
+Setelah di-install, aplikasi terbuka seperti aplikasi biasa dan tetap jalan tanpa internet.
 
 ## Menjalankan secara lokal
 

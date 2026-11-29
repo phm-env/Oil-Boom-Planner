@@ -50,7 +50,7 @@ svg { flex: none; }
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; overflow: hidden; }
 .brand .app-logo { border-radius: 8px; }
-.org-logo { background: #fff; border-radius: 8px; padding: 3px 6px; display: inline-flex; align-items: center; flex: none; }
+.org-logo { background: #fff; border-radius: 8px; padding: 4px 8px; display: inline-flex; align-items: center; flex: none; }
 .org-logo img { height: 28px; width: auto; display: block; }
 .brand-sep { width: 1px; height: 28px; background: rgba(255,255,255,.3); flex: none; }
 .brand-text { min-width: 0; }
@@ -347,7 +347,21 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
 /* tentang */
 .about-logos { display: flex; align-items: center; gap: 12px; margin: 14px 0 10px; }
 .org-logo.lg { border: 1px solid var(--line); padding: 6px 10px; }
-.org-logo.lg img { height: 40px; }
+.org-logo.lg img { height: 34px; }
+.about-x { width: 1px; height: 40px; background: var(--line-2); }
+.about-mail { margin: -4px 0 8px; font-size: 13px; color: var(--muted); user-select: all; }
+.logo-meaning { display: flex; gap: 12px; align-items: flex-start; }
+.logo-meaning img { width: 72px; height: 72px; flex: none; }
+.logo-meaning ul { margin: 0; padding-left: 18px; font-size: 13.5px; }
+.install-btn { background: var(--accent) !important; border-color: var(--accent) !important; color: #1f1300 !important; font-weight: 700; }
+.install-head { display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.install-head img { width: 56px; height: 56px; }
+.install-head b { display: block; font-size: 16px; }
+.install-head span { color: var(--muted); font-size: 13px; }
+.steps { padding-left: 20px; }
+.steps li { margin-bottom: 8px; }
+.kbd { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line-2); border-radius: 6px; padding: 1px 6px; font-weight: 600; font-size: 13px; }
+.about-logos { flex-wrap: wrap; }
 .about-app { width: 52px; height: 52px; border-radius: 12px; }
 .about-logos b { display: block; font-size: 17px; }
 .about-logos span { color: var(--muted); font-size: 13px; }
@@ -385,8 +399,9 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
   .brand-text { display: none; }
   .brand-sep, .brand .app-logo { display: none; }
   .brand { flex: none; overflow: visible; }
-  .org-logo { padding: 3px 5px; }
-  .org-logo img { height: 26px; }
+  .org-logo { padding: 3px 6px; }
+  .org-logo img { height: 22px; }
+  #btnInstall { display: none; }
   .top-actions { flex: 1; justify-content: flex-end; }
   .examples { flex: 1; display: flex; justify-content: flex-end; }
   .examples select { max-width: none; width: 100%; max-width: 220px; }

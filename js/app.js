@@ -9,7 +9,7 @@
   const STORE_KEY = 'oil-boom-planner:v1';
   const AUTHOR = 'Muhammad Afifani Romadhan';
   const ORG = 'PT Pertamina Hulu Mahakam';
-  const CONTACT_EMAIL = ''; // isi alamat email untuk menampilkan tombol "Kirim email" di dialog Tentang
+  const CONTACT_EMAIL = 'mk.muhammad.romadhan@pertamina.com';
 
   /* ================= utilitas ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -133,6 +133,31 @@
       info: p => { const n = Math.round(p.n); const R = p.s / (2 * Math.sin(Math.PI / n)); return [['Keliling', n * p.s, 'm'], ['Luas', n * p.s * p.s / (4 * Math.tan(Math.PI / n)), 'm²'], ['Jari-jari luar', R, 'm'], ['Sudut dalam', (n - 2) * 180 / n, '°']]; },
       invalid: 'Jumlah sisi 3–24 dan panjang sisi > 0.'
     },
+    pile: {
+      name: 'Tiang / Penghalang', desc: 'Tiang pancang, dolphin, pelampung', defName: 'Tiang', defOpen: false, defRole: 'obstacle',
+      defaults: { d: 0.8 },
+      fields: () => [F('d', 'Diameter', 'm', { step: 0.1, min: 0.1 })],
+      local: p => (p.d > 0 ? circleLocal(p.d / 2, 32) : null),
+      summary: p => `Ø ${fmt(p.d, 2)} m`,
+      info: p => [['Diameter', p.d, 'm'], ['Keliling', Math.PI * p.d, 'm']],
+      invalid: 'Diameter harus lebih dari 0.'
+    },
+    pileRow: {
+      name: 'Deret Tiang', desc: 'Barisan pancang / dolphin', defName: 'Deret Tiang', defOpen: false, defRole: 'obstacle',
+      defaults: { n: 5, s: 4, d: 0.8 },
+      fields: () => [F('n', 'Jumlah tiang', 'buah', { step: 1, min: 2, max: 50 }), F('s', 'Jarak antar tiang'), F('d', 'Diameter tiang', 'm', { step: 0.1, min: 0.1 })],
+      centers: p => { const n = Math.round(p.n); const L = (n - 1) * p.s; return Array.from({ length: n }, (_, i) => ({ x: -L / 2 + i * p.s, y: 0 })); },
+      multi: p => {
+        const n = Math.round(p.n);
+        if (!(n >= 2 && n <= 50 && p.s > 0 && p.d > 0)) return null;
+        const L = (n - 1) * p.s, r = p.d / 2;
+        return Array.from({ length: n }, (_, i) => circleLocal(r, 24).map(q => ({ x: q.x - L / 2 + i * p.s, y: q.y })));
+      },
+      local: p => { const m = SHAPES.pileRow.multi(p); return m ? m.flat() : null; },
+      summary: p => `${Math.round(p.n)} tiang @ ${fmt(p.s)} m`,
+      info: p => [['Jumlah tiang', Math.round(p.n), ''], ['Jarak antar tiang', p.s, 'm'], ['Panjang deret', (Math.round(p.n) - 1) * p.s + p.d, 'm']],
+      invalid: 'Jumlah tiang 2–50, jarak dan diameter > 0.'
+    },
     polygon: {
       name: 'Bentuk Bebas', desc: 'Gambar titik demi titik', defName: 'Area', defOpen: true,
       defaults: { pts: [] },
@@ -151,6 +176,8 @@
       isosceles: `<path d="M20 5 L31 34 L9 34 Z" ${st}/>`,
       triangle: `<path d="M6 33 L34 33 L24 8 Z" ${st}/>`,
       circle: `<circle cx="20" cy="20" r="13" ${st}/>`,
+      pile: `<path d="M4 30c5-3 9-3 14 0s9 3 14 0 4-2 4-2" fill="none" stroke="#38bdf8" stroke-width="2"/><circle cx="20" cy="17" r="8" fill="#334155" stroke="#0f172a" stroke-width="2"/><circle cx="20" cy="17" r="3.5" fill="#94a3b8"/>`,
+      pileRow: `<path d="M2 31c5-3 9-3 14 0s9 3 14 0 6-2 8-2" fill="none" stroke="#38bdf8" stroke-width="2"/>${[7, 20, 33].map(x => `<circle cx="${x}" cy="18" r="5" fill="#334155" stroke="#0f172a" stroke-width="2"/>`).join('')}`,
       regular: `<path d="M13 8 L27 8 L34 20 L27 32 L13 32 L6 20 Z" ${st}/>`,
       polygon: `<path d="M7 12 L19 6 L33 13 L29 27 L18 23 L11 33 Z" ${st}/><circle cx="7" cy="12" r="2.4" fill="#087e8b"/><circle cx="19" cy="6" r="2.4" fill="#087e8b"/><circle cx="33" cy="13" r="2.4" fill="#087e8b"/><circle cx="29" cy="27" r="2.4" fill="#087e8b"/><circle cx="18" cy="23" r="2.4" fill="#087e8b"/><circle cx="11" cy="33" r="2.4" fill="#087e8b"/>`
     }[type];
@@ -165,6 +192,18 @@
   };
 
   function localPts(o) { const S = SHAPES[o.type]; return S ? S.local(o.p) : null; }
+  const isObstacle = o => o.role === 'obstacle';
+  function xform(o, L) {
+    const c = Math.cos(o.rot * RAD), s = Math.sin(o.rot * RAD);
+    return L.map(q => ({ x: o.x + q.x * c - q.y * s, y: o.y + q.x * s + q.y * c }));
+  }
+  /** Daftar poligon dunia untuk objek (deret tiang = banyak lingkaran). */
+  function worldPolys(o) {
+    const S = SHAPES[o.type];
+    if (S && S.multi) { const m = S.multi(o.p); return m ? m.map(L => xform(o, L)) : null; }
+    const w = worldPts(o);
+    return w ? [w] : null;
+  }
   function worldPts(o) {
     const L = localPts(o);
     if (!L) return null;
@@ -180,7 +219,7 @@
   /* ================= state ================= */
   function makeObj(type, over = {}) {
     const S = SHAPES[type];
-    return Object.assign({ id: uid(), type, name: S.defName, x: 0, y: 0, rot: 0, open: S.defOpen }, over, { p: Object.assign(JSON.parse(JSON.stringify(S.defaults)), over.p || {}) });
+    return Object.assign({ id: uid(), type, name: S.defName, x: 0, y: 0, rot: 0, open: S.defOpen, role: S.defRole || 'area' }, over, { p: Object.assign(JSON.parse(JSON.stringify(S.defaults)), over.p || {}) });
   }
   function defaultStock() {
     return [
@@ -215,6 +254,15 @@
         { type: 'rect', name: 'Wellhead Platform', x: 0, y: 0, p: { w: 24, h: 16 } },
         { type: 'rect', name: 'Jembatan', x: 0, y: -15, p: { w: 2.5, h: 14 } },
         { type: 'isosceles', name: 'Flare', x: 0, y: -24.8, p: { mode: 'bs', b: 7, s: 9 } }
+      ]
+    },
+    swamp: {
+      label: 'Wellhead swamp + deret tiang pancang',
+      title: 'Contoh – Wellhead swamp dengan tiang pancang', clearance: 3, slack: 10, anchors: [25, 50, 75],
+      objects: [
+        { type: 'rect', name: 'Wellhead (rangka)', x: 0, y: 0, p: { w: 14, h: 10 }, open: true },
+        { type: 'pileRow', name: 'Deret tiang pancang', x: 10, y: 0, rot: 90, p: { n: 4, s: 4, d: 0.8 }, role: 'obstacle' },
+        { type: 'pile', name: 'Dolphin', x: -4, y: -8, p: { d: 1.2 }, role: 'obstacle' }
       ]
     },
     well: {
@@ -286,6 +334,7 @@
         name: String(o.name ?? SHAPES[o.type].defName).slice(0, 60),
         x: num(o.x, 0), y: num(o.y, 0), rot: num(o.rot, 0),
         open: typeof o.open === 'boolean' ? o.open : SHAPES[o.type].defOpen,
+        role: o.role === 'obstacle' || o.role === 'area' ? o.role : (SHAPES[o.type].defRole || 'area'),
         p: sanitizeParams(o.type, o.p)
       }));
     } else out.objects = d.objects;
@@ -376,14 +425,18 @@
   const relOf = (pct, T) => { let r = ((pct - state.startPos) / 100) % 1; if (r < 0) r += 1; return r * T; };
 
   function compute() {
-    const items = state.objects.map(o => ({ o, pts: worldPts(o) }));
-    const valid = items.filter(x => x.pts);
-    const invalid = items.filter(x => !x.pts).map(x => x.o);
-    if (!valid.length) return { empty: true, invalid };
+    const items = state.objects.map(o => ({ o, polys: worldPolys(o) }));
+    const valid = items.filter(x => x.polys);
+    const invalid = items.filter(x => !x.polys).map(x => x.o);
+    const areas = valid.filter(x => !isObstacle(x.o));
+    const obstacles = valid.filter(x => isObstacle(x.o));
+    if (!areas.length) return { empty: true, invalid, onlyObstacles: obstacles.length > 0 };
 
-    const polys = valid.map(x => x.pts);
-    const solidPolys = valid.filter(x => !x.o.open).map(x => x.pts);
-    const hull = G.convexHull(polys.flat());
+    const areaPolys = areas.flatMap(x => x.polys);
+    const obstaclePolys = obstacles.flatMap(x => x.polys);
+    const polys = areaPolys.concat(obstaclePolys); // titik ikat tali ke struktur / tiang
+    const solidPolys = areas.filter(x => !x.o.open).flatMap(x => x.polys).concat(obstaclePolys);
+    const hull = G.convexHull(areaPolys.flat());
     const hullP = G.perimeter(hull);
     const d = state.clearance;
     const sl = state.slack / 100;
@@ -490,20 +543,38 @@
     return { p: { x: q.x, y: q.y }, n: { x: nx / l, y: ny / l } };
   }
 
-  /** Seberapa jauh boom boleh masuk ke dalam (m) di titik p: dibatasi struktur padat saja. */
-  function inwardLimit(R, p) {
-    let lim = 0.6 * G.dist(p, R.hullC) + 0.5 * R.d;
-    const margin = Math.max(0.25, 0.12 * R.d);
+  /**
+   * Rentang gerak boom [lo, hi] (m, searah normal keluar) di titik p.
+   * Struktur padat & tiang/penghalang tidak bisa ditembus: boom berhenti di tepinya,
+   * dan bila penghalang tepat di jalur, boom membelok lewat sisi luarnya.
+   */
+  function sampleLimits(R, p, n, ref = 0) {
+    let lo = -(0.6 * G.dist(p, R.hullC) + 0.5 * R.d), hi = Infinity;
+    const iv = []; // penghalang tepat di jalur: sisi ditentukan dinamis (terdekat dari posisi boom)
+    const margin = 0.35;
     for (const poly of R.solidPolys) {
+      const ts = [];
       for (let i = 0; i < poly.length; i++) {
         const a = poly[i], b = poly[(i + 1) % poly.length];
-        const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
-        const t = L2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / L2, 0, 1) : 0;
-        const dd = Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t) - margin;
-        if (dd < lim) lim = dd;
+        const ex = b.x - a.x, ey = b.y - a.y;
+        const den = n.x * ey - n.y * ex;
+        if (Math.abs(den) < 1e-12) continue;
+        const qx = a.x - p.x, qy = a.y - p.y;
+        const t = (qx * ey - qy * ex) / den;
+        const u = (qx * n.y - qy * n.x) / den;
+        if (u >= 0 && u < 1) ts.push(t);
+      }
+      if (ts.length < 2) continue;
+      ts.sort((x, y) => x - y);
+      for (let k = 0; k + 1 < ts.length; k += 2) {
+        const t1 = ts[k] - margin, t2 = ts[k + 1] + margin;
+        if (t1 > ref) hi = Math.min(hi, t1);        // penghalang di sisi luar boom
+        else if (t2 < ref) lo = Math.max(lo, t2);   // penghalang di sisi dalam boom
+        else iv.push([t1, t2]);                     // tepat di jalur boom
       }
     }
-    return Math.max(0, lim);
+    if (lo > hi) hi = lo;
+    return { lo, hi, iv };
   }
 
   function buildBoom(R, pinNames) {
@@ -545,7 +616,7 @@
       spans.push(span);
       base.forEach((bs, j) => {
         if (j === 0 && samples.length) return;
-        samples.push({ m: span.mStart + bs.u * boomLen, p: bs.p, n: bs.n, f: bs.f, span: span.i, extra: 0, lim: inwardLimit(R, bs.p) });
+        samples.push(Object.assign({ m: span.mStart + bs.u * boomLen, p: bs.p, n: bs.n, f: bs.f, span: span.i, extra: 0 }, sampleLimits(R, bs.p, bs.n, w0)));
       });
     }
     // ekor "ujung ditumpuk": tetap menyambung, bergeser keluar secara halus
@@ -559,7 +630,7 @@
         const rs = ringSample(D, v0 + v, clamp(sp.L * 0.18, 0.6, 5));
         const u = clamp((v - sp.a) / sp.L, 0, 1);
         const sm = clamp(t / ramp, 0, 1), e = sm * sm * (3 - 2 * sm);
-        samples.push({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e, lim: inwardLimit(R, rs.p) });
+        samples.push(Object.assign({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e }, sampleLimits(R, rs.p, rs.n, w0 + gap * e)));
       }
     }
     return { spans, samples };
@@ -595,7 +666,9 @@
         const ph = wp.k * (s.p.x * wp.tr.x + s.p.y * wp.tr.y) - wp.om * t;
         w += s.f * amp[s.span] * (Math.sin(ph) + 0.3 * Math.sin(2.3 * ph + 1.3));
       }
-      if (w < -s.lim) w = -s.lim;
+      for (const v of s.iv) if (w > v[0] && w < v[1]) w = w - v[0] < v[1] - w ? v[0] : v[1];
+      if (w < s.lo) w = s.lo;
+      if (w > s.hi) w = s.hi;
       return { x: s.p.x + s.n.x * w, y: s.p.y + s.n.y * w };
     });
   }
@@ -686,6 +759,10 @@
     .obj.open{fill:url(#frame);stroke-dasharray:7 4}
     .obj.sel{stroke:#fde047;stroke-width:3}
     .leg{fill:#334155;stroke:#cbd5e1;stroke-width:1.2;pointer-events:none}
+    .obj.obst{fill:#1e293b;stroke:#f8fafc;stroke-width:2}
+    .obj.obst.sel{stroke:#fde047;stroke-width:3}
+    .pile-top{fill:#94a3b8;stroke:#0f172a;stroke-width:1;pointer-events:none}
+    .obj-label.sm{font-size:10.5px}
     .obj-label{font:600 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0f172a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
     .dim{font:600 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#fde047;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0f172a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
     .dim-w{fill:#fff}
@@ -857,11 +934,18 @@
     for (const o of state.objects) {
       const pts = worldPts(o);
       if (!pts) continue;
-      const cls = 'obj' + (o.open ? ' open' : '') + (selObj === o ? ' sel' : '');
+      const obst = isObstacle(o);
+      const cls = 'obj' + (obst ? ' obst' : o.open ? ' open' : '') + (selObj === o ? ' sel' : '');
       const role = interactive ? `data-role="obj" data-id="${o.id}" ` : '';
+      if (o.type === 'pile' || o.type === 'pileRow') {
+        const cs = o.type === 'pile' ? [{ x: o.x, y: o.y }] : xform(o, SHAPES.pileRow.centers(o.p));
+        const r = Math.max(o.p.d / 2 * sc, 4);
+        cs.forEach(c => out.push(`<g ${role}><circle cx="${X(c.x).toFixed(1)}" cy="${Y(c.y).toFixed(1)}" r="${(r + 6).toFixed(1)}" fill="transparent"/><circle class="${cls}" cx="${X(c.x).toFixed(1)}" cy="${Y(c.y).toFixed(1)}" r="${r.toFixed(1)}"/><circle class="pile-top" cx="${X(c.x).toFixed(1)}" cy="${Y(c.y).toFixed(1)}" r="${(r * 0.42).toFixed(1)}"/></g>`));
+        continue;
+      }
       if (o.type === 'circle') out.push(`<circle ${role}class="${cls}" cx="${X(o.x).toFixed(1)}" cy="${Y(o.y).toFixed(1)}" r="${(o.p.d / 2 * sc).toFixed(1)}"/>`);
       else out.push(`<polygon ${role}class="${cls}" points="${PL(pts)}"/>`);
-      if (o.open) {
+      if (o.open && !obst) {
         const lr = clamp(0.35 * sc, 2.5, 6).toFixed(1);
         const legs = o.type === 'circle' ? pts.filter((_, i) => i % 24 === 0) : pts;
         legs.forEach(q => out.push(`<circle class="leg" cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="${lr}"/>`));
@@ -872,6 +956,10 @@
       if (!pts) continue;
       let minx = Infinity, maxx = -Infinity;
       pts.forEach(p => { minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); });
+      if (o.type === 'pile' || o.type === 'pileRow') {
+        if (sc > 14 || selObj === o) out.push(`<text class="obj-label sm" x="${X(o.x).toFixed(1)}" y="${(Y(o.y) - Math.max(o.p.d / 2 * sc, 4) - 9).toFixed(1)}">${esc(o.name)}</text>`);
+        continue;
+      }
       if ((maxx - minx) * sc > 34) {
         const c = o.type === 'circle' || o.type === 'regular' || o.type === 'rect' ? { x: o.x, y: o.y } : G.centroid(pts);
         out.push(`<text class="obj-label" x="${X(c.x).toFixed(1)}" y="${Y(c.y).toFixed(1)}">${esc(o.name)}</text>`);
@@ -883,7 +971,9 @@
       const pts = worldPts(selObj);
       if (pts) {
         const c = { x: selObj.x, y: selObj.y };
-        if (selObj.type === 'circle') {
+        if (selObj.type === 'pileRow') {
+          out.push(`<text class="dim" x="${X(c.x)}" y="${Y(c.y) + Math.max(selObj.p.d / 2 * sc, 4) + 14}">${Math.round(selObj.p.n)} tiang @ ${fmt(selObj.p.s, 2)} m · Ø ${fmt(selObj.p.d, 2)} m</text>`);
+        } else if (selObj.type === 'circle' || selObj.type === 'pile') {
           const r = selObj.p.d / 2;
           out.push(`<line class="dline" x1="${X(c.x - r)}" y1="${Y(c.y)}" x2="${X(c.x + r)}" y2="${Y(c.y)}"/>`);
           out.push(`<text class="dim" x="${X(c.x)}" y="${Y(c.y) - 12}">Ø ${fmt(selObj.p.d, 2)} m</text>`);
@@ -1260,9 +1350,12 @@
     const S = SHAPES[o.type];
     let h = `<div class="obj-body">
       <label class="field" style="margin-top:10px"><span>Nama</span><input type="text" data-scope="obj" data-id="${o.id}" data-key="name" value="${esc(o.name)}"></label>
-      <label class="field"><span>Jenis struktur</span><select data-scope="obj" data-id="${o.id}" data-key="open">
+      <label class="field"><span>Peran objek</span><select data-scope="obj" data-id="${o.id}" data-key="role">
+        <option value="area" ${isObstacle(o) ? '' : 'selected'}>Area yang dilingkari boom</option>
+        <option value="obstacle" ${isObstacle(o) ? 'selected' : ''}>Penghalang padat (tidak dilingkari, tidak bisa ditembus)</option></select></label>
+      ${isObstacle(o) ? '<p class="hint" style="margin-top:-4px">Boom akan menabrak / membelok di sekitar objek ini. Bisa juga dipakai sebagai titik ikat tali "ke struktur".</p>' : `<label class="field"><span>Jenis struktur</span><select data-scope="obj" data-id="${o.id}" data-key="open">
         <option value="1" ${o.open ? 'selected' : ''}>Rangka terbuka / kaki-kaki (boom bisa masuk ke bawah)</option>
-        <option value="0" ${o.open ? '' : 'selected'}>Padat (boom tidak bisa masuk)</option></select></label>`;
+        <option value="0" ${o.open ? '' : 'selected'}>Padat (boom tidak bisa masuk)</option></select></label>`}`;
     if (o.type === 'isosceles') {
       h += `<label class="field"><span>Cara input ukuran</span><select data-scope="obj" data-id="${o.id}" data-key="p.mode">
         <option value="bs" ${o.p.mode === 'bs' ? 'selected' : ''}>Alas + Kaki</option>
@@ -1303,6 +1396,7 @@
     const L = localPts(o);
     if (!L) return `<div class="warn">⚠ ${S.invalid}</div>`;
     const cells = S.info(o.p).map(([k, v, u]) => `<div><span>${k}</span><b>${fmt(v, u === '°' ? 1 : 2)}${u ? ' ' + u : ''}</b></div>`);
+    if (isObstacle(o)) { cells.push('<div class="wide"><span>Penghalang padat</span><b>Tidak dilingkari boom</b></div>'); return cells.join(''); }
     const hp = G.perimeter(G.convexHull(L));
     const need = (hp + TAU * state.clearance) * (1 + state.slack / 100);
     cells.push(`<div class="wide"><span>Kebutuhan boom jika hanya objek ini (lingkaran penuh)</span><b>${fmt(need, 1)} m</b></div>`);
@@ -1347,14 +1441,20 @@
   function addObject(type) {
     if (type === 'polygon') { startDrawing(); return; }
     const S = SHAPES[type];
-    const c = ui.R && !ui.R.empty && state.objects.length ? freeSpot() : { x: snapV(ui.view.cx), y: snapV(ui.view.cy) };
-    const o = makeObj(type, { name: uniqueName(S.defName), x: c.x, y: c.y });
+    let c = ui.R && !ui.R.empty && state.objects.length ? freeSpot() : { x: snapV(ui.view.cx), y: snapV(ui.view.cy) };
+    const extra = {};
+    if ((type === 'pile' || type === 'pileRow') && ui.R && !ui.R.empty) {
+      const east = ui.R.ringD.pts.reduce((a, b) => (b.x > a.x ? b : a));
+      c = { x: snapV(east.x), y: snapV(east.y) };
+      if (type === 'pileRow') extra.rot = 90;
+    }
+    const o = makeObj(type, Object.assign({ name: uniqueName(S.defName), x: c.x, y: c.y }, extra));
     state.objects.push(o);
     ui.sel = o.id;
     renderAreaTab();
     changed();
     requestAnimationFrame(() => { if (!objVisible(o)) fitView(); });
-    toast(`${S.name} ditambahkan`);
+    toast(S.defRole === 'obstacle' ? `${S.name} ditambahkan di jalur boom – geser untuk lihat boom menabrak / membelok` : `${S.name} ditambahkan`);
   }
   function freeSpot() {
     let maxx = -Infinity, cy = 0, n = 0;
@@ -1563,7 +1663,7 @@
     dot.className = 'tab-dot' + (!R || R.empty ? '' : R.ok ? ' ok' : ' bad');
     if (!R || R.empty) {
       el.innerHTML = `<section class="card empty-state"><svg viewBox="0 0 24 24"><path d="M3 12c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><path d="M3 17c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/><rect x="8" y="3" width="8" height="5" rx="1"/></svg>
-        <p>Belum ada struktur yang valid.<br>Tambahkan objek di tab <b>Area</b>.</p></section>`;
+        <p>${R && R.onlyObstacles ? 'Baru ada penghalang/tiang.<br>Tambahkan <b>area yang dilingkari boom</b> di tab Area.' : 'Belum ada struktur yang valid.<br>Tambahkan objek di tab <b>Area</b>.'}</p></section>`;
       return;
     }
     const sl = state.slack;
@@ -1700,13 +1800,16 @@
         rebuild = 'area';
       } else if (key === 'open') {
         o.open = val === '1';
+      } else if (key === 'role') {
+        o.role = val === 'obstacle' ? 'obstacle' : 'area';
+        rebuild = 'area';
       } else if (key === 'name') {
         o.name = String(val).slice(0, 60);
         const n = $(`[data-name="${o.id}"]`);
         if (n) n.textContent = o.name;
       } else if (key.startsWith('p.')) {
         const k = key.slice(2);
-        if (k === 'n') val = Math.round(clamp(val, 3, 24));
+        if (k === 'n') val = o.type === 'pileRow' ? Math.round(clamp(val, 2, 50)) : Math.round(clamp(val, 3, 24));
         else if (k === 'a') val = clamp(val, 0.1, 179.9);
         else val = Math.max(0, val);
         o.p[k] = val;
@@ -1849,6 +1952,46 @@
         case 'about': openAbout(); break;
       }
     });
+  }
+
+  /* ---- install aplikasi (PWA) ---- */
+  let installEvt = null;
+  const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function updateInstallUI() {
+    const inst = isStandalone();
+    $('#btnInstall').hidden = inst || !(installEvt || isIOS());
+    document.querySelectorAll('.menu-install, [data-install]').forEach(el => { el.hidden = inst; });
+  }
+  async function installApp() {
+    if (installEvt) {
+      installEvt.prompt();
+      const r = await installEvt.userChoice.catch(() => null);
+      installEvt = null;
+      updateInstallUI();
+      if (r && r.outcome === 'accepted') toast('Oil Boom Planner sedang di-install…');
+      return;
+    }
+    showInstallHelp();
+  }
+  function showInstallHelp() {
+    const ua = navigator.userAgent;
+    let html;
+    if (isStandalone()) html = '<p>✓ Aplikasi sudah ter-install dan sedang berjalan sebagai aplikasi.</p>';
+    else if (location.protocol !== 'https:' && location.hostname !== 'localhost') html = '<p>Install hanya bisa dilakukan saat aplikasi dibuka dari link resmi <b>https://</b> (GitHub Pages).</p>';
+    else if (isIOS()) html = `<ol class="steps"><li>Buka halaman ini di <b>Safari</b>.</li><li>Ketuk tombol <span class="kbd">Bagikan ⬆︎</span> di bawah / atas layar.</li><li>Pilih <span class="kbd">Tambah ke Layar Utama</span>.</li><li>Ketuk <span class="kbd">Tambah</span>. Ikon Oil Boom Planner muncul di layar utama.</li></ol>`;
+    else if (/android/i.test(ua)) html = `<ol class="steps"><li>Buka di <b>Chrome</b>.</li><li>Ketuk menu <span class="kbd">⋮</span> di kanan atas.</li><li>Pilih <span class="kbd">Install aplikasi</span> atau <span class="kbd">Tambahkan ke layar utama</span>.</li></ol>`;
+    else if (/firefox/i.test(ua)) html = '<p>Firefox desktop belum mendukung install aplikasi web. Buka link ini di <b>Chrome</b> atau <b>Microsoft Edge</b>, lalu klik ikon install di address bar.</p>';
+    else html = `<ol class="steps"><li>Di <b>Chrome / Edge</b>, klik ikon <span class="kbd">⊕ Install</span> di ujung kanan address bar.</li><li>Atau buka menu <span class="kbd">⋮</span> → <span class="kbd">Install Oil Boom Planner</span> (Edge: <i>Aplikasi → Install situs ini sebagai aplikasi</i>).</li></ol>`;
+    $('#installSteps').innerHTML = html + '<p class="hint">Setelah di-install, aplikasi bisa dibuka dari layar utama / start menu dan tetap jalan tanpa internet.</p>';
+    $('#installDialog').showModal();
+  }
+  function setupInstall() {
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; updateInstallUI(); });
+    window.addEventListener('appinstalled', () => { installEvt = null; updateInstallUI(); toast('Oil Boom Planner berhasil di-install 🎉'); });
+    $('#btnInstall').addEventListener('click', installApp);
+    document.addEventListener('click', e => { if (e.target.closest('[data-install]')) installApp(); });
+    updateInstallUI();
   }
 
   function openAbout() {
@@ -2021,7 +2164,7 @@
 
     blocks.push({ t: 'h2', text: '6. Struktur / Area' }, {
       t: 'table', head: ['Nama', 'Bentuk', 'Jenis', 'Ukuran', 'Posisi X ; Y · rotasi'], widths: [0.2, 0.2, 0.16, 0.24, 0.2],
-      rows: state.objects.map(o => { const S = SHAPES[o.type]; const ok = !!localPts(o); return [o.name, S.name, o.open ? 'Rangka terbuka' : 'Padat', ok ? S.summary(o.p) : 'tidak valid', `${fmt(o.x)} ; ${fmt(o.y)} · ${fmt(o.rot)}°`]; })
+      rows: state.objects.map(o => { const S = SHAPES[o.type]; const ok = !!localPts(o); return [o.name, S.name, isObstacle(o) ? 'Penghalang padat' : o.open ? 'Rangka terbuka' : 'Padat', ok ? S.summary(o.p) : 'tidak valid', `${fmt(o.x)} ; ${fmt(o.y)} · ${fmt(o.rot)}°`]; })
     });
 
     blocks.push({ t: 'h2', text: '7. Asumsi & Catatan' }, {
@@ -2030,6 +2173,7 @@
         `Kondisi simulasi: ombak ${fmt(state.waveH, 1)} m dari arah ${dirName(state.waveDir)}, arus/angin ${fmt(state.current, 0)} %.`,
         'Gambar menunjukkan bentuk boom kendur di antara titik tambat; simulasi ombak bersifat visual, bukan perhitungan hidrodinamika.',
         'Pada struktur rangka terbuka (kaki-kaki), boom yang kurang tambatan dapat terdorong masuk ke bawah struktur oleh ombak/arus.',
+        'Tiang / penghalang padat tidak ikut dilingkari; boom digambar menabrak atau membelok di sekitarnya.',
         'Angka bersifat perencanaan; sesuaikan dengan SOP oil spill response dan kondisi aktual di lapangan.'
       ]
     });
@@ -2164,7 +2308,8 @@
         new: newPlan, save: saveFile, open: () => $('#fileInput').click(),
         pdf: exportPDF, docx: exportDOCX, png: exportPNG, print: printReport,
         help: () => $('#helpDialog').showModal(),
-        about: openAbout
+        about: openAbout,
+        install: installApp
       })[b.dataset.menu]();
     });
     $('#fileInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
@@ -2228,6 +2373,7 @@
     setupChrome();
     setupPanel();
     setupCanvas();
+    setupInstall();
     ui.R = compute(); dirty = true;
     renderPanels();
     commit();
