@@ -436,6 +436,12 @@
     const obstaclePolys = obstacles.flatMap(x => x.polys);
     const polys = areaPolys.concat(obstaclePolys); // titik ikat tali ke struktur / tiang
     const solidPolys = areas.filter(x => !x.o.open).flatMap(x => x.polys).concat(obstaclePolys);
+    const obstCircles = [];
+    obstacles.forEach(({ o }) => {
+      const r = o.p.d / 2 + OBST_MARGIN;
+      if (o.type === 'pile') obstCircles.push({ x: o.x, y: o.y, r });
+      else if (o.type === 'pileRow') xform(o, SHAPES.pileRow.centers(o.p)).forEach(c => obstCircles.push({ x: c.x, y: c.y, r }));
+    });
     const hull = G.convexHull(areaPolys.flat());
     const hullP = G.perimeter(hull);
     const d = state.clearance;
@@ -499,7 +505,7 @@
     const lay = { v0, covLen, Lr, Mmain, w0, tailLen, pinsRel, freeEnd: !ok };
 
     const R = {
-      empty: false, invalid, polys, solidPolys, hullC: G.centroid(hull), hull, hullP, d, P, req, counts, feasible, open, T,
+      empty: false, invalid, polys, solidPolys, obstCircles, hullC: G.centroid(hull), hull, hullP, d, P, req, counts, feasible, open, T,
       segs, total, effTotal, nSeg, ok, surplus, perType, mode, dRing, ringD, lay, mids,
       joints: ok && !open ? nSeg : Math.max(0, nSeg - 1),
       longest: longestEdge(hull), tailGap: Math.max(0.8, Math.min(2, P * 0.015))
@@ -545,13 +551,14 @@
 
   /**
    * Rentang gerak boom [lo, hi] (m, searah normal keluar) di titik p.
-   * Struktur padat & tiang/penghalang tidak bisa ditembus: boom berhenti di tepinya,
-   * dan bila penghalang tepat di jalur, boom membelok lewat sisi luarnya.
+   * Struktur padat & tiang/penghalang tidak bisa ditembus. Sisi boom terhadap tiap
+   * penghalang dikunci dari posisi diamnya (ref), sehingga ombak/arus sebesar apa pun
+   * hanya bisa menekan boom ke permukaan penghalang, tidak bisa menembus ke sisi lain.
    */
+  const OBST_MARGIN = 0.35; // jarak bebas boom dari permukaan penghalang (≈ setengah lebar boom)
   function sampleLimits(R, p, n, ref = 0) {
     let lo = -(0.6 * G.dist(p, R.hullC) + 0.5 * R.d), hi = Infinity;
-    const iv = []; // penghalang tepat di jalur: sisi ditentukan dinamis (terdekat dari posisi boom)
-    const margin = 0.35;
+    const margin = OBST_MARGIN;
     for (const poly of R.solidPolys) {
       const ts = [];
       for (let i = 0; i < poly.length; i++) {
@@ -570,11 +577,12 @@
         const t1 = ts[k] - margin, t2 = ts[k + 1] + margin;
         if (t1 > ref) hi = Math.min(hi, t1);        // penghalang di sisi luar boom
         else if (t2 < ref) lo = Math.max(lo, t2);   // penghalang di sisi dalam boom
-        else iv.push([t1, t2]);                     // tepat di jalur boom
+        else if (ref - t1 < t2 - ref) hi = Math.min(hi, t1); // tepat di jalur: boom menempel sisi terdekat
+        else lo = Math.max(lo, t2);
       }
     }
     if (lo > hi) hi = lo;
-    return { lo, hi, iv };
+    return { lo, hi };
   }
 
   function buildBoom(R, pinNames) {
@@ -616,7 +624,7 @@
       spans.push(span);
       base.forEach((bs, j) => {
         if (j === 0 && samples.length) return;
-        samples.push(Object.assign({ m: span.mStart + bs.u * boomLen, p: bs.p, n: bs.n, f: bs.f, span: span.i, extra: 0 }, sampleLimits(R, bs.p, bs.n, w0)));
+        samples.push(Object.assign({ m: span.mStart + bs.u * boomLen, p: bs.p, n: bs.n, f: bs.f, span: span.i, extra: 0 }, sampleLimits(R, bs.p, bs.n, w0 + h * bs.f)));
       });
     }
     // ekor "ujung ditumpuk": tetap menyambung, bergeser keluar secara halus
@@ -630,7 +638,7 @@
         const rs = ringSample(D, v0 + v, clamp(sp.L * 0.18, 0.6, 5));
         const u = clamp((v - sp.a) / sp.L, 0, 1);
         const sm = clamp(t / ramp, 0, 1), e = sm * sm * (3 - 2 * sm);
-        samples.push(Object.assign({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e }, sampleLimits(R, rs.p, rs.n, w0 + gap * e)));
+        samples.push(Object.assign({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e }, sampleLimits(R, rs.p, rs.n, w0 + gap * e + envF(u, sp.free) * sp.h)));
       }
     }
     return { spans, samples };
@@ -659,18 +667,74 @@
     const push = B.spans.map(sp => (on ? curPush(sp, wp.c) * (1 + 0.15 * Math.sin(0.6 * t + sp.i * 1.7)) : 0));
     const amp = B.spans.map(sp => (on ? swayAmp(sp, wp.H) : 0));
     const w0 = R.lay.w0;
-    return B.samples.map(s => {
+    const S = B.samples, N = S.length;
+    const wDes = new Float64Array(N), dPos = new Float64Array(N), dNeg = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      const s = S[i];
       let w = w0 + s.extra + s.f * B.spans[s.span].h * bowK;
       if (on) {
         w += s.f * push[s.span] * (s.n.x * wp.tr.x + s.n.y * wp.tr.y);
         const ph = wp.k * (s.p.x * wp.tr.x + s.p.y * wp.tr.y) - wp.om * t;
         w += s.f * amp[s.span] * (Math.sin(ph) + 0.3 * Math.sin(2.3 * ph + 1.3));
       }
-      for (const v of s.iv) if (w > v[0] && w < v[1]) w = w - v[0] < v[1] - w ? v[0] : v[1];
+      wDes[i] = w;
+      const c = Math.min(s.hi, Math.max(s.lo, w));
+      if (c > w) dPos[i] = c - w; else if (c < w) dNeg[i] = c - w;
+    }
+    // kelenturan: boom yang tertahan penghalang ikut menahan bagian di sekitarnya (bentuk V landai, bukan tusukan)
+    const SLOPE = 0.6;
+    const spread = (d, sign) => {
+      let run = 0;
+      for (let i = 0; i < N; i++) { const ds = i ? S[i].m - S[i - 1].m : 0; run = sign > 0 ? Math.max(d[i], run - SLOPE * ds) : Math.min(d[i], run + SLOPE * ds); d[i] = run; }
+      run = 0;
+      for (let i = N - 1; i >= 0; i--) { const ds = i < N - 1 ? S[i + 1].m - S[i].m : 0; run = sign > 0 ? Math.max(d[i], run - SLOPE * ds) : Math.min(d[i], run + SLOPE * ds); d[i] = run; }
+    };
+    spread(dPos, 1); spread(dNeg, -1);
+    const pts = new Array(N);
+    for (let i = 0; i < N; i++) {
+      const s = S[i];
+      const g = Math.min(1, s.f / 0.2); // titik tambat tetap diam
+      let w = wDes[i] + (dPos[i] + dNeg[i]) * g;
       if (w < s.lo) w = s.lo;
       if (w > s.hi) w = s.hi;
-      return { x: s.p.x + s.n.x * w, y: s.p.y + s.n.y * w };
-    });
+      pts[i] = { x: s.p.x + s.n.x * w, y: s.p.y + s.n.y * w };
+    }
+    resolveObstacles(R, pts);
+    return pts;
+  }
+
+  /**
+   * Cegah ruas boom (di antara dua titik) melintasi tiang: ruas yang mengenai
+   * lingkaran tiang didorong keluar ke sisi tempat ruas itu berada.
+   */
+  function resolveObstacles(R, pts) {
+    const C = R.obstCircles;
+    if (!C || !C.length || pts.length < 2) return;
+    for (let it = 0; it < 4; it++) {
+      let moved = false;
+      for (const c of C) {
+        const rr = c.r;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i], b = pts[i + 1];
+          if (Math.min(a.x, b.x) > c.x + rr || Math.max(a.x, b.x) < c.x - rr || Math.min(a.y, b.y) > c.y + rr || Math.max(a.y, b.y) < c.y - rr) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+          const u = L2 ? clamp(((c.x - a.x) * dx + (c.y - a.y) * dy) / L2, 0, 1) : 0;
+          let ex = a.x + dx * u - c.x, ey = a.y + dy * u - c.y;
+          const dist = Math.hypot(ex, ey);
+          if (dist >= rr - 1e-6) continue;
+          if (dist < 1e-6) {
+            const n = R.boom.samples[i].n; ex = n.x; ey = n.y;
+          } else { ex /= dist; ey /= dist; }
+          const k = rr - dist + 1e-3;
+          // dorong kedua ujung ruas sebanding dengan kedekatannya ke titik tabrak
+          const wa = 1 - u, wb = u, norm = 1 / Math.max(0.5, wa * wa + wb * wb);
+          a.x += ex * k * wa * norm; a.y += ey * k * wa * norm;
+          b.x += ex * k * wb * norm; b.y += ey * k * wb * norm;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
   }
 
   function idxAtM(S, m) {
@@ -2383,6 +2447,6 @@
   }
 
   // ekspos untuk pengujian
-  window.OBApp = { get state() { return state; }, get result() { return ui.R; }, compute, SHAPES, reportDoc, toggleWave };
+  window.OBApp = { get state() { return state; }, get result() { return ui.R; }, compute, SHAPES, reportDoc, toggleWave, boomPositions };
   init();
 })();

@@ -1,5 +1,5 @@
 /* Service worker: aplikasi tetap bisa dibuka tanpa internet & bisa di-install (PWA) */
-const CACHE = 'oil-boom-planner-v4';
+const CACHE = 'oil-boom-planner-v5';
 const ASSETS = [
   './', 'index.html', 'css/style.css',
   'js/geometry.js', 'js/optimizer.js', 'js/report.js', 'js/app.js',
