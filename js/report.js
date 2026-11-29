@@ -89,10 +89,28 @@
       <w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>
       ${row(t.head, true)}${t.rows.map((r, i) => row(r, false, t.boldLast && i === t.rows.length - 1)).join('')}</w:tbl>${para('', { after: 60 })}`;
   }
+  function drawing(rid, id, cx, cy) {
+    return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Gambar ${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="gambar${id}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+  }
   function docxImage(img) {
     const cx = Math.round(TW / 1440 * 914400);
     const cy = Math.round(cx * img.h / img.w);
-    return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="1" name="Rencana Oil Boom"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="1" name="rencana.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`;
+    return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="120"/></w:pPr>${drawing('rIdImg1', 1, cx, cy)}</w:p>`;
+  }
+  function docxBrand(b, logos) {
+    const H = 457200; // 0,5 inci
+    let logoW = 0;
+    const runs = logos.map((l, i) => {
+      const cx = Math.round(H * l.w / l.h);
+      logoW += cx + 91440;
+      return (i ? '<w:r><w:t xml:space="preserve">  </w:t></w:r>' : '') + drawing(`rIdLogo${i + 1}`, 10 + i, cx, H);
+    }).join('');
+    const c1 = Math.max(1200, Math.round(logoW / 914400 * 1440) + 300);
+    const c2 = TW - c1;
+    return `<w:tbl><w:tblPr><w:tblW w:w="${TW}" w:type="dxa"/><w:tblBorders><w:bottom w:val="single" w:sz="8" w:color="CBD5E1"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="${c1}"/><w:gridCol w:w="${c2}"/></w:tblGrid><w:tr>
+      <w:tc><w:tcPr><w:tcW w:w="${c1}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${para(runs, { after: 80 })}</w:tc>
+      <w:tc><w:tcPr><w:tcW w:w="${c2}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${para(run(b.org, { b: true, sz: 22 }), { after: 0 })}${para(run(b.app, { sz: 17, color: '64748B' }), { after: 80 })}</w:tc>
+    </w:tr></w:tbl>${para('', { after: 120 })}`;
   }
   function docxSign(b) {
     const w = Math.round(TW / b.cols.length);
@@ -103,7 +121,8 @@
   function makeDocx(doc) {
     let body = '';
     for (const b of doc.blocks) {
-      if (b.t === 'h1') body += para(run(b.text, { b: true, sz: 34, color: '0B3954' }), { after: 40 });
+      if (b.t === 'brand') body += docxBrand(b, doc.logos || []);
+      else if (b.t === 'h1') body += para(run(b.text, { b: true, sz: 34, color: '0B3954' }), { after: 40 });
       else if (b.t === 'meta') body += para(run(b.text, { sz: 18, color: '64748B' }), { after: 160 });
       else if (b.t === 'h2') body += para(run(b.text, { b: true, sz: 24, color: '087E8B' }), { before: 200, after: 80, keep: true });
       else if (b.t === 'p') body += para(run(b.text, { sz: 20 }));
@@ -120,9 +139,10 @@
       { name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>' },
       { name: 'docProps/core.xml', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${xesc(doc.title)}</dc:title><dc:creator>Oil Boom Planner</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>` },
       { name: 'word/document.xml', data: document },
-      { name: 'word/_rels/document.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${doc.image ? '<Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>' : ''}</Relationships>` }
+      { name: 'word/_rels/document.xml.rels', data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${doc.image ? '<Relationship Id="rIdImg1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image1.png"/>' : ''}${(doc.logos || []).map((l, i) => `<Relationship Id="rIdLogo${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo${i + 1}.png"/>`).join('')}</Relationships>` }
     ];
     if (doc.image) files.push({ name: 'word/media/image1.png', data: doc.image.png });
+    (doc.logos || []).forEach((l, i) => files.push({ name: `word/media/logo${i + 1}.png`, data: l.png }));
     const blob = zip(files);
     return new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   }
@@ -224,8 +244,19 @@
       y += 8;
     }
 
+    const logos = doc.logos || [];
     for (const b of doc.blocks) {
-      if (b.t === 'h1') para(b.text, 18, true, '#0b3954', 2);
+      if (b.t === 'brand') {
+        const LH = 30;
+        let x = M;
+        logos.forEach((l, i) => { const w = LH * l.w / l.h; ops.push(`q ${f(w)} 0 0 ${f(LH)} ${f(x)} ${f(PH - y - LH)} cm /Im${i + 2} Do Q`); x += w + 8; });
+        x += logos.length ? 4 : 0;
+        text(x, y + 3, b.org, 11, true, '#0f172a');
+        text(x, y + 17, b.app, 8.5, false, '#64748b');
+        y += LH + 6;
+        ops.push(`0.8 w ${color('#cbd5e1', true)} ${f(M)} ${f(PH - y)} m ${f(PW - M)} ${f(PH - y)} l S`);
+        y += 12;
+      } else if (b.t === 'h1') para(b.text, 18, true, '#0b3954', 2);
       else if (b.t === 'meta') para(b.text, 9, false, '#64748b', 8);
       else if (b.t === 'h2') { ensure(60); y += 6; para(b.text, 11.5, true, '#087e8b', 2); }
       else if (b.t === 'p') para(b.text, 9.5, false, '#1e293b', 4);
@@ -274,13 +305,15 @@
     const catalogId = add(null), pagesId = add(null);
     const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-    let imId = 0;
-    if (doc.image) imId = add({ head: `<< /Type /XObject /Subtype /Image /Width ${doc.image.pw} /Height ${doc.image.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${doc.image.jpeg.length} >>\nstream\n`, bin: doc.image.jpeg, tail: '\nendstream' });
+    const xo = [];
+    const imgObj = im => add({ head: `<< /Type /XObject /Subtype /Image /Width ${im.pw} /Height ${im.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${im.jpeg.length} >>\nstream\n`, bin: im.jpeg, tail: '\nendstream' });
+    if (doc.image) xo.push(`/Im1 ${imgObj(doc.image)} 0 R`);
+    logos.forEach((l, i) => xo.push(`/Im${i + 2} ${imgObj(l)} 0 R`));
     const kids = [];
     for (const p of pages) {
       const content = p.join('\n');
       const cid = add({ head: `<< /Length ${content.length} >>\nstream\n`, bin: null, str: content, tail: '\nendstream' });
-      const pid = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${imId ? ` /XObject << /Im1 ${imId} 0 R >>` : ''} >> /Contents ${cid} 0 R >>`);
+      const pid = add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >>${xo.length ? ` /XObject << ${xo.join(' ')} >>` : ''} >> /Contents ${cid} 0 R >>`);
       kids.push(pid);
     }
     objs[catalogId - 1] = `<< /Type /Catalog /Pages ${pagesId} 0 R >>`;
@@ -311,6 +344,7 @@
   function makeHtml(doc, svgMarkup) {
     const e = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     return doc.blocks.map(b => {
+      if (b.t === 'brand') return `<div class="brand-p">${(doc.logos || []).map(l => `<img src="${e(l.src)}" alt="">`).join('')}<div><b>${e(b.org)}</b><span>${e(b.app)}</span></div></div>`;
       if (b.t === 'h1') return `<h1>${e(b.text)}</h1>`;
       if (b.t === 'meta') return `<div class="meta">${e(b.text)}</div>`;
       if (b.t === 'h2') return `<h2>${e(b.text)}</h2>`;

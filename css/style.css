@@ -49,10 +49,13 @@ svg { flex: none; }
   position: relative; z-index: 20;
 }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex-shrink: 1; overflow: hidden; }
-.brand img { border-radius: 8px; }
+.brand .app-logo { border-radius: 8px; }
+.org-logo { background: #fff; border-radius: 8px; padding: 3px 6px; display: inline-flex; align-items: center; flex: none; }
+.org-logo img { height: 28px; width: auto; display: block; }
+.brand-sep { width: 1px; height: 28px; background: rgba(255,255,255,.3); flex: none; }
 .brand-text { min-width: 0; }
 .brand h1 { margin: 0; font-size: 17px; letter-spacing: .2px; white-space: nowrap; }
-.brand span { font-size: 12px; opacity: .75; white-space: nowrap; display: block; overflow: hidden; text-overflow: ellipsis; }
+.brand-text span { font-size: 12px; opacity: .75; white-space: nowrap; display: block; overflow: hidden; text-overflow: ellipsis; }
 .top-actions { display: flex; align-items: center; gap: 6px; }
 .tbtn {
   display: inline-flex; align-items: center; gap: 6px;
@@ -341,6 +344,25 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
 
 #printArea { display: none; }
 
+/* tentang */
+.about-logos { display: flex; align-items: center; gap: 12px; margin: 14px 0 10px; }
+.org-logo.lg { border: 1px solid var(--line); padding: 6px 10px; }
+.org-logo.lg img { height: 40px; }
+.about-app { width: 52px; height: 52px; border-radius: 12px; }
+.about-logos b { display: block; font-size: 17px; }
+.about-logos span { color: var(--muted); font-size: 13px; }
+.about-desc { background: #f0fdfa; border-left: 4px solid var(--brand-2); padding: 10px 12px; border-radius: 8px; }
+.about-author { display: flex; flex-direction: column; margin: 10px 0 4px; }
+.about-author span { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+.about-author b { font-size: 17px; color: var(--brand); }
+.about-links { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 10px; }
+.about-links .btn { text-decoration: none; }
+.qris { display: block; width: min(280px, 100%); margin: 6px auto; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: var(--shadow); }
+.qris img { width: 100%; display: block; }
+.about-ver { text-align: center; color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+.credit { text-align: center; font-size: 12px; color: var(--muted); margin: 4px 0 8px; }
+.credit button { background: none; border: 0; color: var(--brand-2); font-weight: 600; padding: 0; text-decoration: underline; font-size: 12px; }
+
 /* ---------- responsive ---------- */
 @media (max-width: 900px) {
   .layout {
@@ -349,7 +371,7 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
     grid-template-areas: "stage" "panel";
   }
   .panel { border-right: 0; border-top: 1px solid var(--line-2); }
-  .brand span { display: none; }
+  .brand-text span { display: none; }
   .tbtn span { display: none; }
   .tbtn { padding: 0 9px; }
   .examples select { max-width: 120px; }
@@ -361,13 +383,17 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
 }
 @media (max-width: 640px) {
   .brand-text { display: none; }
+  .brand-sep, .brand .app-logo { display: none; }
+  .brand { flex: none; overflow: visible; }
+  .org-logo { padding: 3px 5px; }
+  .org-logo img { height: 26px; }
   .top-actions { flex: 1; justify-content: flex-end; }
   .examples { flex: 1; display: flex; justify-content: flex-end; }
   .examples select { max-width: none; width: 100%; max-width: 220px; }
 }
 @media (max-width: 420px) {
   .brand h1 { font-size: 15px; }
-  .brand img { width: 28px; height: 28px; }
+  .brand .app-logo { width: 28px; height: 28px; }
   .shape-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .stock-fields { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
   .stock-fields .use-field { grid-column: 1 / -1; }
@@ -398,5 +424,9 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
   #printArea table.sign .sp { height: 50px; }
   #printArea ul { margin: 4px 0 10px; padding-left: 18px; }
   #printArea .foot { color: #888; font-size: 10px; text-align: right; margin-top: 10px; }
+  #printArea .brand-p { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #cbd5e1; padding-bottom: 8px; margin-bottom: 10px; }
+  #printArea .brand-p img { height: 38px; width: auto; }
+  #printArea .brand-p b { display: block; font-size: 13px; }
+  #printArea .brand-p span { color: #555; font-size: 10.5px; }
   #printArea table, #printArea svg { break-inside: avoid; }
 }

@@ -1,5 +1,9 @@
 # Oil Boom Planner
 
+*PT Pertamina Hulu Mahakam · dibuat oleh **Muhammad Afifani Romadhan** ([portofolio](https://muhammad-afifani.github.io/))*
+
+Tools ini dibuat untuk mempermudah dalam memvisualkan perencanaan pemasangan oil boom pada pekerjaan yang membutuhkan oil boom, khususnya di area swamp delta atau offshore, supaya perencanaan jumlah kebutuhan oil boom dan penambatan bisa lebih akurat dan pas.
+
 Tool web untuk merencanakan kebutuhan **oil boom** di sekeliling platform, well, GTS, flare, atau area kerja lain, supaya kalau terjadi tumpahan (spill) saat pekerjaan, minyak tetap tertahan di dalam lingkaran boom.
 
 Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai **offline** setelah pernah dibuka sekali.
@@ -23,6 +27,7 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
    - Semua titik tambat (A, B, pasak) bisa **digeser langsung di kanvas**
    - Boom digambar **kendur melengkung** di antara titik tambat; panjang gambar = panjang boom sebenarnya
    - **Simulasi ombak & arus** (tinggi ombak, kekuatan arus, arah datang): bagian yang tidak ditambat bergerak, titik tambat diam
+   - Struktur bisa diset **padat** atau **rangka terbuka (kaki-kaki)**: pada rangka terbuka, boom yang kurang tambatan bisa terdorong masuk ke bawah struktur; pada struktur padat boom tertahan di tepinya
    - Tabel bentang antar titik tambat: panjang, lengkung kendur, ayunan ombak, dan peringatan bila melebihi jarak aman
 4. **Hasil & simulasi**
    - Status CUKUP / KURANG, kekurangan ditandai garis merah di kanvas
@@ -33,6 +38,10 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
 5. **Laporan & berbagi**
    - Ekspor **PDF** dan **Word (.docx)** siap cetak: gambar rencana, perhitungan, stok, urutan segmen, titik tambat, bentang, struktur, asumsi, dan kolom tanda tangan (Dibuat / Diperiksa / Disetujui)
    - Ekspor gambar PNG, cetak langsung, link rencana (WhatsApp/email), simpan/buka file `.json`, undo/redo, simpan otomatis di perangkat
+
+## Tentang, kontak & donasi
+
+Tombol **Tentang** di aplikasi berisi deskripsi tools, pembuat, link portofolio, dan QRIS donasi bila tools ini bermanfaat. Logo PT Pertamina Hulu Mahakam dan logo tools tampil di header aplikasi serta di kop laporan PDF / Word / cetak.
 
 ## Rumus
 
@@ -79,6 +88,7 @@ js/geometry.js        convex hull, lintasan offset, sampling path
 js/optimizer.js       pemilihan kombinasi segmen boom (dynamic programming)
 js/app.js             UI, kanvas SVG, model boom & titik tambat, simulasi ombak
 js/report.js          pembuat laporan PDF & Word (.docx) tanpa library eksternal
+assets/               logo Pertamina Hulu Mahakam & QRIS donasi
 sw.js                 service worker (mode offline)
 manifest.webmanifest  ikon & info "Add to Home Screen"
 ```

@@ -7,6 +7,9 @@
   const TAU = G.TAU;
   const RAD = Math.PI / 180;
   const STORE_KEY = 'oil-boom-planner:v1';
+  const AUTHOR = 'Muhammad Afifani Romadhan';
+  const ORG = 'PT Pertamina Hulu Mahakam';
+  const CONTACT_EMAIL = ''; // isi alamat email untuk menampilkan tombol "Kirim email" di dialog Tentang
 
   /* ================= utilitas ================= */
   const $ = (s, r = document) => r.querySelector(s);
@@ -72,7 +75,7 @@
 
   const SHAPES = {
     rect: {
-      name: 'Persegi Panjang', desc: 'Platform / deck / GTS', defName: 'Platform',
+      name: 'Persegi Panjang', desc: 'Platform / deck / GTS', defName: 'Platform', defOpen: true,
       defaults: { w: 20, h: 12 },
       fields: () => [F('w', 'Panjang'), F('h', 'Lebar')],
       local: p => (p.w > 0 && p.h > 0 ? [{ x: -p.w / 2, y: -p.h / 2 }, { x: p.w / 2, y: -p.h / 2 }, { x: p.w / 2, y: p.h / 2 }, { x: -p.w / 2, y: p.h / 2 }] : null),
@@ -81,7 +84,7 @@
       invalid: 'Panjang dan lebar harus lebih dari 0.'
     },
     isosceles: {
-      name: 'Segitiga Sama Kaki', desc: 'Flare / tripod', defName: 'Flare',
+      name: 'Segitiga Sama Kaki', desc: 'Flare / tripod', defName: 'Flare', defOpen: true,
       defaults: { mode: 'bs', b: 6, s: 8, h: 7.42, a: 44 },
       fields: p => (p.mode === 'bh' ? [F('b', 'Alas'), F('h', 'Tinggi')]
         : p.mode === 'sa' ? [F('s', 'Kaki (sisi miring)'), F('a', 'Sudut puncak', '°', { step: 1, min: 1, max: 179 })]
@@ -92,7 +95,7 @@
       invalid: 'Kaki harus lebih panjang dari setengah alas (dan sudut 1–179°).'
     },
     triangle: {
-      name: 'Segitiga (3 Sisi)', desc: 'Segitiga bebas', defName: 'Area Segitiga',
+      name: 'Segitiga (3 Sisi)', desc: 'Segitiga bebas', defName: 'Area Segitiga', defOpen: true,
       defaults: { a: 10, b: 12, c: 14 },
       fields: () => [F('c', 'Sisi 1 (alas)'), F('a', 'Sisi 2 (kanan)'), F('b', 'Sisi 3 (kiri)')],
       local: triLocal,
@@ -107,7 +110,7 @@
       invalid: 'Tiga sisi tidak membentuk segitiga (jumlah 2 sisi harus > sisi lainnya).'
     },
     circle: {
-      name: 'Lingkaran', desc: 'Sumur / caisson / tangki', defName: 'Sumur',
+      name: 'Lingkaran', desc: 'Sumur / caisson / tangki', defName: 'Sumur', defOpen: false,
       defaults: { d: 4 },
       fields: () => [F('d', 'Diameter')],
       local: p => (p.d > 0 ? circleLocal(p.d / 2) : null),
@@ -116,7 +119,7 @@
       invalid: 'Diameter harus lebih dari 0.'
     },
     regular: {
-      name: 'Poligon Beraturan', desc: 'Jacket segi-n', defName: 'Jacket',
+      name: 'Poligon Beraturan', desc: 'Jacket segi-n', defName: 'Jacket', defOpen: true,
       defaults: { n: 6, s: 8 },
       fields: () => [F('n', 'Jumlah sisi', 'sisi', { step: 1, min: 3, max: 24 }), F('s', 'Panjang sisi')],
       local: p => {
@@ -131,7 +134,7 @@
       invalid: 'Jumlah sisi 3–24 dan panjang sisi > 0.'
     },
     polygon: {
-      name: 'Bentuk Bebas', desc: 'Gambar titik demi titik', defName: 'Area',
+      name: 'Bentuk Bebas', desc: 'Gambar titik demi titik', defName: 'Area', defOpen: true,
       defaults: { pts: [] },
       fields: () => [],
       local: p => (Array.isArray(p.pts) && p.pts.length >= 3 ? p.pts.map(q => ({ x: q.x, y: q.y })) : null),
@@ -177,7 +180,7 @@
   /* ================= state ================= */
   function makeObj(type, over = {}) {
     const S = SHAPES[type];
-    return Object.assign({ id: uid(), type, name: S.defName, x: 0, y: 0, rot: 0 }, over, { p: Object.assign(JSON.parse(JSON.stringify(S.defaults)), over.p || {}) });
+    return Object.assign({ id: uid(), type, name: S.defName, x: 0, y: 0, rot: 0, open: S.defOpen }, over, { p: Object.assign(JSON.parse(JSON.stringify(S.defaults)), over.p || {}) });
   }
   function defaultStock() {
     return [
@@ -282,6 +285,7 @@
         id: String(o.id || uid()).slice(0, 20), type: o.type,
         name: String(o.name ?? SHAPES[o.type].defName).slice(0, 60),
         x: num(o.x, 0), y: num(o.y, 0), rot: num(o.rot, 0),
+        open: typeof o.open === 'boolean' ? o.open : SHAPES[o.type].defOpen,
         p: sanitizeParams(o.type, o.p)
       }));
     } else out.objects = d.objects;
@@ -378,6 +382,7 @@
     if (!valid.length) return { empty: true, invalid };
 
     const polys = valid.map(x => x.pts);
+    const solidPolys = valid.filter(x => !x.o.open).map(x => x.pts);
     const hull = G.convexHull(polys.flat());
     const hullP = G.perimeter(hull);
     const d = state.clearance;
@@ -441,7 +446,7 @@
     const lay = { v0, covLen, Lr, Mmain, w0, tailLen, pinsRel, freeEnd: !ok };
 
     const R = {
-      empty: false, invalid, polys, hull, hullP, d, P, req, counts, feasible, open, T,
+      empty: false, invalid, polys, solidPolys, hullC: G.centroid(hull), hull, hullP, d, P, req, counts, feasible, open, T,
       segs, total, effTotal, nSeg, ok, surplus, perType, mode, dRing, ringD, lay, mids,
       joints: ok && !open ? nSeg : Math.max(0, nSeg - 1),
       longest: longestEdge(hull), tailGap: Math.max(0.8, Math.min(2, P * 0.015))
@@ -485,6 +490,22 @@
     return { p: { x: q.x, y: q.y }, n: { x: nx / l, y: ny / l } };
   }
 
+  /** Seberapa jauh boom boleh masuk ke dalam (m) di titik p: dibatasi struktur padat saja. */
+  function inwardLimit(R, p) {
+    let lim = 0.6 * G.dist(p, R.hullC) + 0.5 * R.d;
+    const margin = Math.max(0.25, 0.12 * R.d);
+    for (const poly of R.solidPolys) {
+      for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length];
+        const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+        const t = L2 ? clamp(((p.x - a.x) * dx + (p.y - a.y) * dy) / L2, 0, 1) : 0;
+        const dd = Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t) - margin;
+        if (dd < lim) lim = dd;
+      }
+    }
+    return Math.max(0, lim);
+  }
+
   function buildBoom(R, pinNames) {
     const D = R.ringD;
     const { v0, covLen, Lr, Mmain, w0, tailLen, pinsRel, freeEnd } = R.lay;
@@ -524,7 +545,7 @@
       spans.push(span);
       base.forEach((bs, j) => {
         if (j === 0 && samples.length) return;
-        samples.push({ m: span.mStart + bs.u * boomLen, p: bs.p, n: bs.n, f: bs.f, span: span.i, extra: 0 });
+        samples.push({ m: span.mStart + bs.u * boomLen, p: bs.p, n: bs.n, f: bs.f, span: span.i, extra: 0, lim: inwardLimit(R, bs.p) });
       });
     }
     // ekor "ujung ditumpuk": tetap menyambung, bergeser keluar secara halus
@@ -538,7 +559,7 @@
         const rs = ringSample(D, v0 + v, clamp(sp.L * 0.18, 0.6, 5));
         const u = clamp((v - sp.a) / sp.L, 0, 1);
         const sm = clamp(t / ramp, 0, 1), e = sm * sm * (3 - 2 * sm);
-        samples.push({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e });
+        samples.push({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e, lim: inwardLimit(R, rs.p) });
       }
     }
     return { spans, samples };
@@ -552,7 +573,9 @@
       k: TAU / 18, om: TAU / 5
     };
   }
-  const swayAmp = (sp, H) => H * 0.5 * clamp(sp.L / 12, 0.15, 1.5);
+  const swayAmp = (sp, H) => H * 0.8 * clamp(sp.L / 10, 0.2, 3);
+  /** Dorongan arus maksimum pada bentang (m): makin panjang bentang & kuat arus, makin jauh boom terdorong. */
+  const curPush = (sp, c) => c * clamp(sp.L * 0.3, 0.5, 14);
 
   /** Posisi titik-titik boom; t = detik (simulasi ombak) atau null (diam). */
   function boomPositions(R, t) {
@@ -560,17 +583,19 @@
     if (!B.samples.length) return [];
     const on = t != null;
     const wp = waveParams();
-    const mul = B.spans.map(sp => (on ? 1 + wp.c * 1.2 * (sp.nMid.x * wp.tr.x + sp.nMid.y * wp.tr.y) + 0.12 * wp.c * Math.sin(0.6 * t + sp.i * 1.7) : 1));
+    // arus mendorong boom searah rambatnya: sisi hulu masuk ke dalam, sisi hilir menggembung keluar
+    const bowK = on ? 1 - 0.5 * wp.c : 1;
+    const push = B.spans.map(sp => (on ? curPush(sp, wp.c) * (1 + 0.15 * Math.sin(0.6 * t + sp.i * 1.7)) : 0));
     const amp = B.spans.map(sp => (on ? swayAmp(sp, wp.H) : 0));
-    const minW = -0.85 * R.d;
     const w0 = R.lay.w0;
     return B.samples.map(s => {
-      let w = w0 + s.extra + s.f * B.spans[s.span].h * mul[s.span];
-      if (on && amp[s.span]) {
+      let w = w0 + s.extra + s.f * B.spans[s.span].h * bowK;
+      if (on) {
+        w += s.f * push[s.span] * (s.n.x * wp.tr.x + s.n.y * wp.tr.y);
         const ph = wp.k * (s.p.x * wp.tr.x + s.p.y * wp.tr.y) - wp.om * t;
         w += s.f * amp[s.span] * (Math.sin(ph) + 0.3 * Math.sin(2.3 * ph + 1.3));
       }
-      if (w < minW) w = minW;
+      if (w < -s.lim) w = -s.lim;
       return { x: s.p.x + s.n.x * w, y: s.p.y + s.n.y * w };
     });
   }
@@ -658,7 +683,9 @@
     .gap{fill:none;stroke:#f87171;stroke-width:3;stroke-dasharray:4 6;stroke-linecap:round}
     .rope{fill:none;stroke:#fef3c7;stroke-width:1.6;stroke-dasharray:4 3}
     .obj{fill:url(#steel);stroke:#1e293b;stroke-width:2;stroke-linejoin:round}
+    .obj.open{fill:url(#frame);stroke-dasharray:7 4}
     .obj.sel{stroke:#fde047;stroke-width:3}
+    .leg{fill:#334155;stroke:#cbd5e1;stroke-width:1.2;pointer-events:none}
     .obj-label{font:600 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0f172a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
     .dim{font:600 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#fde047;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0f172a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
     .dim-w{fill:#fff}
@@ -705,6 +732,7 @@
     const out = [`<defs><style>${SVG_STYLE}</style>
       <linearGradient id="water" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0e5a80"/><stop offset="1" stop-color="#0a3d5c"/></linearGradient>
       <pattern id="steel" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#64748b"/><line x1="0" y1="0" x2="0" y2="8" stroke="#475569" stroke-width="3"/></pattern>
+      <pattern id="frame" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="#94a3b8" fill-opacity=".16"/><path d="M0,0 L14,14 M14,0 L0,14" stroke="#cbd5e1" stroke-opacity=".35" stroke-width="1"/></pattern>
       <pattern id="wv" width="${lp.toFixed(1)}" height="${(lp * 0.6).toFixed(1)}" patternUnits="userSpaceOnUse" patternTransform="rotate(${trDeg.toFixed(1)}) translate(${off.toFixed(1)},0)"><path d="M0,0 Q${(lp * 0.14).toFixed(1)},${(lp * 0.15).toFixed(1)} 0,${(lp * 0.3).toFixed(1)} T0,${(lp * 0.6).toFixed(1)}" fill="none" stroke="#fff" stroke-opacity="${waving ? 0.13 : 0}" stroke-width="2"/></pattern>
     </defs>`, `<rect width="${W}" height="${H}" fill="url(#water)"/>`];
     if (waving) out.push(`<rect width="${W}" height="${H}" fill="url(#wv)"/>`);
@@ -829,10 +857,15 @@
     for (const o of state.objects) {
       const pts = worldPts(o);
       if (!pts) continue;
-      const cls = 'obj' + (selObj === o ? ' sel' : '');
+      const cls = 'obj' + (o.open ? ' open' : '') + (selObj === o ? ' sel' : '');
       const role = interactive ? `data-role="obj" data-id="${o.id}" ` : '';
       if (o.type === 'circle') out.push(`<circle ${role}class="${cls}" cx="${X(o.x).toFixed(1)}" cy="${Y(o.y).toFixed(1)}" r="${(o.p.d / 2 * sc).toFixed(1)}"/>`);
       else out.push(`<polygon ${role}class="${cls}" points="${PL(pts)}"/>`);
+      if (o.open) {
+        const lr = clamp(0.35 * sc, 2.5, 6).toFixed(1);
+        const legs = o.type === 'circle' ? pts.filter((_, i) => i % 24 === 0) : pts;
+        legs.forEach(q => out.push(`<circle class="leg" cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="${lr}"/>`));
+      }
     }
     for (const o of state.objects) {
       const pts = worldPts(o);
@@ -1206,7 +1239,8 @@
         <h3>Daftar Objek <span class="count">${state.objects.length}</span></h3>
         ${state.objects.length ? state.objects.map(objCard).join('') : '<p class="empty">Belum ada objek. Tambahkan bentuk di atas.</p>'}
         ${state.objects.length > 1 ? '<p class="hint">Jika ada beberapa objek, boom melingkari semuanya sekaligus (satu lingkaran).</p>' : ''}
-      </section>`;
+      </section>
+      <p class="credit">Dibuat oleh ${esc(AUTHOR)} · <button type="button" data-act="about">Tentang, kontak &amp; donasi</button></p>`;
     el.scrollTop = scrollTop;
   }
 
@@ -1225,7 +1259,10 @@
   function objEditor(o) {
     const S = SHAPES[o.type];
     let h = `<div class="obj-body">
-      <label class="field" style="margin-top:10px"><span>Nama</span><input type="text" data-scope="obj" data-id="${o.id}" data-key="name" value="${esc(o.name)}"></label>`;
+      <label class="field" style="margin-top:10px"><span>Nama</span><input type="text" data-scope="obj" data-id="${o.id}" data-key="name" value="${esc(o.name)}"></label>
+      <label class="field"><span>Jenis struktur</span><select data-scope="obj" data-id="${o.id}" data-key="open">
+        <option value="1" ${o.open ? 'selected' : ''}>Rangka terbuka / kaki-kaki (boom bisa masuk ke bawah)</option>
+        <option value="0" ${o.open ? '' : 'selected'}>Padat (boom tidak bisa masuk)</option></select></label>`;
     if (o.type === 'isosceles') {
       h += `<label class="field"><span>Cara input ukuran</span><select data-scope="obj" data-id="${o.id}" data-key="p.mode">
         <option value="bs" ${o.p.mode === 'bs' ? 'selected' : ''}>Alas + Kaki</option>
@@ -1485,12 +1522,14 @@
     let warn = false;
     const rows = R.boom.spans.map((sp, i) => {
       const A = swayAmp(sp, H);
-      const risk = R.d > 0 && A + sp.h * state.current / 100 * 0.2 > R.d;
+      const c = state.current / 100;
+      const inward = A + Math.max(0, curPush(sp, c) - sp.h * (1 - 0.5 * c));
+      const risk = inward > R.d;
       if (risk) warn = true;
       return `<tr${risk ? ' class="risk"' : ''}><td><b>${i + 1}</b><small>${esc(sp.from.split(' – ')[0])} → ${esc(sp.to.split(' – ')[0])}</small></td><td>${fmt(sp.boomLen)} m</td><td>${fmt(sp.h)} m</td><td>± ${fmt(A)} m${risk ? ' ⚠' : ''}</td></tr>`;
     }).join('');
     box.innerHTML = `<table class="tbl"><thead><tr><th>Bentang</th><th>Panjang boom</th><th>Lengkung kendur</th><th>Ayunan ombak</th></tr></thead><tbody>${rows}</tbody></table>
-      <p class="hint">${warn ? '⚠ Ada bentang yang ayunannya bisa melebihi jarak aman. Tambah pasak atau perbesar jarak aman.' : 'Bentang makin panjang = boom makin mudah bergeser. Tambah pasak untuk memperpendek bentang.'}</p>`;
+      <p class="hint">${warn ? '⚠ Ada bentang yang bisa terdorong masuk melewati jarak aman (masuk ke bawah struktur rangka / menyentuh struktur padat). Tambah pasak, perpendek bentang, atau perbesar jarak aman.' : 'Bentang makin panjang = boom makin mudah bergeser. Tambah pasak untuk memperpendek bentang.'}</p>`;
   }
 
   function addAnchor() {
@@ -1659,6 +1698,8 @@
         if (d.valid) Object.assign(o.p, { b: r3(d.b), s: r3(d.s), h: r3(d.h), a: r3(d.apex) });
         o.p.mode = val;
         rebuild = 'area';
+      } else if (key === 'open') {
+        o.open = val === '1';
       } else if (key === 'name') {
         o.name = String(val).slice(0, 60);
         const n = $(`[data-name="${o.id}"]`);
@@ -1805,8 +1846,15 @@
         case 'docx': exportDOCX(); break;
         case 'png': exportPNG(); break;
         case 'print': printReport(); break;
+        case 'about': openAbout(); break;
       }
     });
+  }
+
+  function openAbout() {
+    const em = $('#aboutEmail');
+    if (CONTACT_EMAIL) { em.href = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Oil Boom Planner – pertanyaan / saran')}`; em.hidden = false; }
+    $('#aboutDialog').showModal();
   }
 
   /* ================= simulasi ================= */
@@ -1914,17 +1962,18 @@
     });
   }
 
-  function reportDoc(image) {
+  function reportDoc(image, logos = []) {
     const R = ui.R;
     const date = new Date().toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' });
     const blocks = [
+      { t: 'brand', org: ORG, app: 'Oil Boom Planner · Perencanaan & simulasi pemasangan oil boom' },
       { t: 'h1', text: state.title || 'Rencana Oil Boom' },
       { t: 'meta', text: `Tanggal: ${date}   ·   Disusun oleh: ${state.author || '-'}` }
     ];
     if (state.notes) blocks.push({ t: 'p', text: `Keterangan: ${state.notes}` });
     if (!R || R.empty) {
       blocks.push({ t: 'p', text: 'Belum ada struktur yang valid.' });
-      return { title: state.title, blocks, image, footer: 'Oil Boom Planner' };
+      return { title: state.title, blocks, image, logos, footer: `Oil Boom Planner · dibuat oleh ${AUTHOR}` };
     }
     const comp = R.counts.map((c, i) => (c > 0 ? `${c} × ${state.stock[i].name}` : '')).filter(Boolean).join(' + ') || 'tidak ada';
     blocks.push({ t: 'status', ok: R.ok, text: R.ok ? `STOK CUKUP – kebutuhan ${fmt(R.req, 2)} m, dipasang ${fmt(R.effTotal, 2)} m (lebih ${fmt(R.surplus, 2)} m). Komposisi: ${comp}.` : `STOK KURANG – kebutuhan ${fmt(R.req, 2)} m, tersedia ${fmt(R.effTotal, 2)} m (kurang ${fmt(-R.surplus, 2)} m). Komposisi: ${comp}.` });
@@ -1971,8 +2020,8 @@
     }
 
     blocks.push({ t: 'h2', text: '6. Struktur / Area' }, {
-      t: 'table', head: ['Nama', 'Bentuk', 'Ukuran', 'Posisi X ; Y · rotasi'], widths: [0.24, 0.24, 0.28, 0.24],
-      rows: state.objects.map(o => { const S = SHAPES[o.type]; const ok = !!localPts(o); return [o.name, S.name, ok ? S.summary(o.p) : 'tidak valid', `${fmt(o.x)} ; ${fmt(o.y)} · ${fmt(o.rot)}°`]; })
+      t: 'table', head: ['Nama', 'Bentuk', 'Jenis', 'Ukuran', 'Posisi X ; Y · rotasi'], widths: [0.2, 0.2, 0.16, 0.24, 0.2],
+      rows: state.objects.map(o => { const S = SHAPES[o.type]; const ok = !!localPts(o); return [o.name, S.name, o.open ? 'Rangka terbuka' : 'Padat', ok ? S.summary(o.p) : 'tidak valid', `${fmt(o.x)} ; ${fmt(o.y)} · ${fmt(o.rot)}°`]; })
     });
 
     blocks.push({ t: 'h2', text: '7. Asumsi & Catatan' }, {
@@ -1980,28 +2029,50 @@
         `Jarak aman boom dari struktur ${fmt(state.clearance, 2)} m; kelonggaran (slack) ${fmt(state.slack)} %.`,
         `Kondisi simulasi: ombak ${fmt(state.waveH, 1)} m dari arah ${dirName(state.waveDir)}, arus/angin ${fmt(state.current, 0)} %.`,
         'Gambar menunjukkan bentuk boom kendur di antara titik tambat; simulasi ombak bersifat visual, bukan perhitungan hidrodinamika.',
+        'Pada struktur rangka terbuka (kaki-kaki), boom yang kurang tambatan dapat terdorong masuk ke bawah struktur oleh ombak/arus.',
         'Angka bersifat perencanaan; sesuaikan dengan SOP oil spill response dan kondisi aktual di lapangan.'
       ]
     });
     blocks.push({ t: 'sign', cols: ['Dibuat oleh', 'Diperiksa oleh', 'Disetujui oleh'], names: [state.author, '', ''] });
-    return { title: state.title || 'Rencana Oil Boom', blocks, image, footer: `Oil Boom Planner · ${date}` };
+    return { title: state.title || 'Rencana Oil Boom', blocks, image, logos, footer: `Oil Boom Planner (dibuat oleh ${AUTHOR}) · ${date}` };
+  }
+
+  function loadLogo(src, H = 160) {
+    return new Promise(resolve => {
+      const img = new Image();
+      img.onload = () => {
+        const w = Math.round(H * img.naturalWidth / img.naturalHeight);
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = H;
+        const ctx = cv.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, H);
+        ctx.drawImage(img, 0, 0, w, H);
+        resolve({ src, img, w, h: H, pw: w, ph: H, jpeg: REP.dataUrlBytes(cv.toDataURL('image/jpeg', 0.92)), png: REP.dataUrlBytes(cv.toDataURL('image/png')) });
+      };
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+  }
+  async function reportLogos() {
+    const l = await Promise.all([loadLogo('assets/pertamina-logo.png'), loadLogo('icons/icon-192.png')]);
+    return l.filter(Boolean);
   }
 
   async function exportPDF() {
     try {
       toast('Membuat PDF…');
-      const im = await planImage();
+      const [im, logos] = await Promise.all([planImage(), reportLogos()]);
       const image = { jpeg: REP.dataUrlBytes(im.canvas.toDataURL('image/jpeg', 0.9)), w: im.w, h: im.h, pw: im.pw, ph: im.ph };
-      download(`${fileBase()}.pdf`, REP.makePdf(reportDoc(image)));
+      download(`${fileBase()}.pdf`, REP.makePdf(reportDoc(image, logos)));
       toast('Laporan PDF disimpan');
     } catch (e) { console.error(e); toast('Gagal membuat PDF'); }
   }
   async function exportDOCX() {
     try {
       toast('Membuat dokumen Word…');
-      const im = await planImage();
+      const [im, logos] = await Promise.all([planImage(), reportLogos()]);
       const image = { png: REP.dataUrlBytes(im.canvas.toDataURL('image/png')), w: im.w, h: im.h };
-      download(`${fileBase()}.docx`, REP.makeDocx(reportDoc(image)));
+      download(`${fileBase()}.docx`, REP.makeDocx(reportDoc(image, logos)));
       toast('Dokumen Word (.docx) disimpan');
     } catch (e) { console.error(e); toast('Gagal membuat dokumen Word'); }
   }
@@ -2009,7 +2080,7 @@
   async function exportPNG() {
     try {
       const W = 1200, H = 860, scale = 2, footer = 150;
-      const im = await planImage(W, H, scale);
+      const [im, logos] = await Promise.all([planImage(W, H, scale), reportLogos()]);
       const cv = document.createElement('canvas');
       cv.width = W * scale; cv.height = (H + footer) * scale;
       const ctx = cv.getContext('2d');
@@ -2029,14 +2100,16 @@
         ctx.fillText(R.ok ? `✓ STOK CUKUP  (lebih ${fmt(R.surplus)} m)` : `✗ STOK KURANG ${fmt(-R.surplus)} m`, 24, H + 126);
       }
       ctx.font = `13px ${FONT}`; ctx.fillStyle = '#94a3b8'; ctx.textAlign = 'right';
-      ctx.fillText(`Oil Boom Planner · ${new Date().toLocaleString('id-ID')}`, W - 24, H + 126);
+      ctx.fillText(`Oil Boom Planner · ${AUTHOR} · ${new Date().toLocaleString('id-ID')}`, W - 24, H + 126);
+      let lx = W - 24;
+      logos.slice().reverse().forEach(l => { const lw = 46 * l.w / l.h; lx -= lw; ctx.drawImage(l.img, lx, H + 20, lw, 46); lx -= 12; });
       cv.toBlob(b => { if (b) { download(`${fileBase()}.png`, b); toast('Gambar PNG disimpan'); } }, 'image/png');
     } catch (e) { toast('Gagal membuat gambar'); }
   }
 
   function printReport() {
     if (dirty) ui.R = compute();
-    $('#printArea').innerHTML = REP.makeHtml(reportDoc(null), exportMarkup(1000, 640));
+    $('#printArea').innerHTML = REP.makeHtml(reportDoc(null, [{ src: 'assets/pertamina-logo.png' }, { src: 'icons/icon.svg' }]), exportMarkup(1000, 640));
     setTimeout(() => window.print(), 60);
   }
 
@@ -2077,6 +2150,8 @@
     exSel.addEventListener('change', () => { if (exSel.value) loadExample(exSel.value); exSel.value = ''; });
 
     $('#btnShare').addEventListener('click', share);
+    $('#btnAbout').addEventListener('click', openAbout);
+    document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
     const menu = $('#menu'), btnMenu = $('#btnMenu');
     const closeMenu = () => { menu.hidden = true; btnMenu.setAttribute('aria-expanded', 'false'); };
     btnMenu.addEventListener('click', e => { e.stopPropagation(); menu.hidden = !menu.hidden; btnMenu.setAttribute('aria-expanded', String(!menu.hidden)); });
@@ -2088,7 +2163,8 @@
       ({
         new: newPlan, save: saveFile, open: () => $('#fileInput').click(),
         pdf: exportPDF, docx: exportDOCX, png: exportPNG, print: printReport,
-        help: () => $('#helpDialog').showModal()
+        help: () => $('#helpDialog').showModal(),
+        about: openAbout
       })[b.dataset.menu]();
     });
     $('#fileInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) openFile(f); e.target.value = ''; });
