@@ -36,7 +36,14 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
    - Warna berbeda untuk tiap segmen (1, 2, 3 …) atau sesuai jenis stok
    - Kelebihan boom bisa ditampilkan kendur alami, lingkaran melebar, atau ujung ditumpuk (menyambung seperti spiral)
    - Animasi kapal menarik boom satu per satu, dengan titik sambungan dan nomor segmen
-5. **Laporan & berbagi**
+5. **Multi-lapis boom (layer 1, 2, 3)**
+   - Lapis kedua/ketiga sebagai cadangan bila lapis 1 bocor, dengan jarak antar lapis yang bisa diatur
+   - Kebutuhan & pembagian stok dihitung per lapis (satu segmen tidak dipakai di dua lapis), titik tambat berlaku sama untuk semua lapis
+6. **Penjelasan lengkung boom**: tab Hasil menampilkan asal panjang lebih (slack + pembulatan segmen utuh) yang membuat boom terlihat melengkung, beserta tips agar lebih rapat
+7. **Halaman pembuka beranimasi & tutorial interaktif**
+   - Animasi platform offshore, tumpahan minyak, kapal menarik boom, dan pelampung jangkar; tombol *Mulai* atau *Lihat Tutorial* (bisa dilewati otomatis untuk kunjungan berikutnya)
+   - Tutorial langkah demi langkah yang menyorot bagian aplikasi; buka lagi kapan saja dari **Menu → Tutorial cara pakai**
+8. **Laporan & berbagi**
    - Ekspor **PDF** dan **Word (.docx)** siap cetak: gambar rencana, perhitungan, stok, urutan segmen, titik tambat, bentang, struktur, asumsi, dan kolom tanda tangan (Dibuat / Diperiksa / Disetujui)
    - Ekspor gambar PNG, cetak langsung, link rencana (WhatsApp/email), simpan/buka file `.json`, undo/redo, simpan otomatis di perangkat
 
@@ -100,6 +107,7 @@ js/geometry.js        convex hull, lintasan offset, sampling path
 js/optimizer.js       pemilihan kombinasi segmen boom (dynamic programming)
 js/app.js             UI, kanvas SVG, model boom & titik tambat, simulasi ombak
 js/report.js          pembuat laporan PDF & Word (.docx) tanpa library eksternal
+js/onboarding.js      halaman pembuka beranimasi & tutorial interaktif
 assets/               logo Pertamina Hulu Mahakam & QRIS donasi
 sw.js                 service worker (mode offline)
 manifest.webmanifest  ikon & info "Add to Home Screen"

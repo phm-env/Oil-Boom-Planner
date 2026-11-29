@@ -230,7 +230,7 @@
   function defaultState() {
     return {
       v: 2, title: 'Rencana Oil Boom – Flare', author: '', notes: '',
-      clearance: 2, slack: 10, joinLoss: 0,
+      clearance: 2, slack: 10, joinLoss: 0, layers: 1, layerGap: 3,
       mode: 'auto', objective: 'excess',
       ends: 'closed', startPos: 0, endPos: 50, startTie: 'anchor', endTie: 'structure',
       anchors: [33.3, 66.7], anchorSpacing: 10,
@@ -312,6 +312,8 @@
       clearance: clamp(num(s.clearance, d.clearance), 0, 500),
       slack: clamp(num(s.slack, d.slack), 0, 300),
       joinLoss: clamp(num(s.joinLoss, 0), 0, 20),
+      layers: Math.round(clamp(num(s.layers, 1), 1, 3)),
+      layerGap: clamp(num(s.layerGap, 3), 0.5, 50),
       mode: s.mode === 'manual' ? 'manual' : 'auto',
       objective: s.objective === 'pieces' ? 'pieces' : 'excess',
       ends: s.ends === 'open' ? 'open' : 'closed',
@@ -444,33 +446,72 @@
     });
     const hull = G.convexHull(areaPolys.flat());
     const hullP = G.perimeter(hull);
-    const d = state.clearance;
     const sl = state.slack / 100;
-    const ringD = G.densify(G.buildRing(hull, d));
-    const T = ringD.total;
-
-    // cakupan lintasan (tertutup / terbuka)
-    let covLen = T;
-    if (state.ends === 'open') {
-      let e = ((state.endPos - state.startPos) / 100) % 1;
-      if (e < 0) e += 1;
-      if (e > 0.005) covLen = e * T;
-    }
-    const open = state.ends === 'open' && covLen < T - 1e-9;
-    const P = open ? covLen : hullP + TAU * d;
-    const req = P * (1 + sl);
     const loss = state.joinLoss;
-
     const types = state.stock.map(t => ({ eff: Math.max(0, t.len - loss), qty: t.qty }));
-    let counts, feasible = true;
-    if (state.mode === 'auto') {
-      const r = OPT.optimize(types, req, state.objective);
-      counts = r.counts; feasible = r.feasible;
-      ui.lastAutoCounts = counts.slice();
-    } else {
-      counts = state.stock.map(t => clamp(Math.round(t.use), 0, t.qty));
+    const shared = { invalid, polys, solidPolys, obstCircles, hullC: G.centroid(hull), hull, hullP };
+
+    // lintasan & kebutuhan tiap lapis (lapis 1 paling dalam)
+    const nL = clamp(Math.round(state.layers || 1), 1, 3);
+    const defs = [];
+    for (let li = 0; li < nL; li++) {
+      const d = state.clearance + li * state.layerGap;
+      const ringD = G.densify(G.buildRing(hull, d));
+      const T = ringD.total;
+      let covLen = T;
+      if (state.ends === 'open') {
+        let e = ((state.endPos - state.startPos) / 100) % 1;
+        if (e < 0) e += 1;
+        if (e > 0.005) covLen = e * T;
+      }
+      const open = state.ends === 'open' && covLen < T - 1e-9;
+      const P = open ? covLen : hullP + TAU * d;
+      defs.push({ li, d, ringD, T, covLen, open, P, req: P * (1 + sl) });
     }
 
+    // bagi stok ke tiap lapis (satu segmen tidak bisa dipakai di dua lapis)
+    const K = state.stock.length;
+    const countsL = defs.map(() => new Array(K).fill(0));
+    let feasible = true;
+    if (state.mode === 'auto') {
+      const remain = state.stock.map(t => t.qty);
+      defs.forEach((D, li) => {
+        const r = OPT.optimize(types.map((t, i) => ({ eff: t.eff, qty: remain[i] })), D.req, state.objective);
+        if (!r.feasible) feasible = false;
+        r.counts.forEach((c, i) => { countsL[li][i] = c; remain[i] -= c; });
+      });
+      ui.lastAutoCounts = state.stock.map((_, i) => countsL.reduce((a, c) => a + c[i], 0));
+    } else {
+      const pool = state.stock.map(t => clamp(Math.round(t.use), 0, t.qty));
+      defs.forEach((D, li) => {
+        if (li === nL - 1) { pool.forEach((c, i) => { countsL[li][i] = c; pool[i] = 0; }); return; }
+        // ambil kombinasi paling pas dari segmen yang dipilih user, sisanya untuk lapis berikutnya
+        const r = OPT.optimize(types.map((t, i) => ({ eff: t.eff, qty: pool[i] })), D.req, 'excess');
+        r.counts.forEach((c, i) => { countsL[li][i] = c; pool[i] -= c; });
+      });
+    }
+
+    let segOffset = 0;
+    const layers = defs.map((D, li) => { const L = buildLayer(shared, D, countsL[li], sl, loss, segOffset); segOffset += L.nSeg; return L; });
+    const sum = f => layers.reduce((a, L) => a + f(L), 0);
+    const reqTot = sum(L => L.req), effTot = sum(L => L.effTotal);
+    const counts = state.stock.map((_, i) => countsL.reduce((a, c) => a + c[i], 0));
+    const perType = state.stock.map((t, i) => {
+      const eff = types[i].eff;
+      const need = eff > 0 ? defs.reduce((a, D) => a + Math.ceil(D.req / eff - 1e-9), 0) : Infinity;
+      return { t, eff, need, ok: need <= t.qty };
+    });
+    // objek ringkasan: field lapis 1 + total semua lapis
+    return Object.assign({}, layers[0], {
+      layers, nLayers: nL, req: reqTot, effTotal: effTot, total: sum(L => L.total), nSeg: sum(L => L.nSeg),
+      joints: sum(L => L.joints), ok: layers.every(L => L.ok), surplus: effTot - reqTot, counts, perType, feasible,
+      slackLen: sum(L => L.req - L.P), roundLen: sum(L => Math.max(0, L.effTotal - L.req))
+    });
+  }
+
+  function buildLayer(shared, D, counts, sl, loss, segOffset) {
+    const { li, d, ringD, T, covLen, open, P, req } = D;
+    const hullP = shared.hullP;
     const segs = [];
     state.stock.forEach((t, i) => {
       for (let k = 0; k < counts[i]; k++) segs.push({ t, idx: i, len: t.len, eff: Math.max(0, t.len - loss) });
@@ -482,12 +523,6 @@
     const nSeg = segs.length;
     const ok = nSeg > 0 && effTotal >= req - 1e-6;
     const surplus = effTotal - req;
-
-    const perType = state.stock.map((t, i) => {
-      const eff = types[i].eff;
-      const need = eff > 0 ? Math.ceil(req / eff - 1e-9) : Infinity;
-      return { t, eff, need, ok: need <= t.qty };
-    });
 
     // tata letak boom di atas lintasan
     let mode, Lr, Mmain = effTotal, w0 = 0, tailLen = 0, dRing = d;
@@ -504,12 +539,12 @@
     const pinNames = ['A – Ujung awal', ...pinMids.map(m => `P${m.num} – Pasak ${m.num}`), !ok ? 'Ujung boom (kurang)' : open ? 'B – Ujung akhir' : 'A – Ujung awal'];
     const lay = { v0, covLen, Lr, Mmain, w0, tailLen, pinsRel, freeEnd: !ok };
 
-    const R = {
-      empty: false, invalid, polys, solidPolys, obstCircles, hullC: G.centroid(hull), hull, hullP, d, P, req, counts, feasible, open, T,
-      segs, total, effTotal, nSeg, ok, surplus, perType, mode, dRing, ringD, lay, mids,
+    const R = Object.assign({}, shared, {
+      empty: false, li, segOffset, d, P, req, counts, open, T,
+      segs, total, effTotal, nSeg, ok, surplus, mode, dRing, ringD, lay, mids,
       joints: ok && !open ? nSeg : Math.max(0, nSeg - 1),
-      longest: longestEdge(hull), tailGap: Math.max(0.8, Math.min(2, P * 0.015))
-    };
+      longest: longestEdge(shared.hull), tailGap: Math.max(0.8, Math.min(2, P * 0.015))
+    });
     R.boom = Lr > 0.01 && effTotal > 0 && T > 0 ? buildBoom(R, pinNames) : { spans: [], samples: [] };
     R.staticPos = boomPositions(R, null);
     R.pins = [{ kind: 'start', rel: 0, tie: state.startTie, label: 'A' }]
@@ -787,8 +822,9 @@
   function segColor(R, i) {
     const sg = R.segs[i];
     if (state.colorMode === 'type') return i % 2 ? shade(sg.t.color, -0.18) : sg.t.color;
-    let c = SEG_COLORS[i % SEG_COLORS.length];
-    if (R.ok && !R.open && i === R.nSeg - 1 && i > 0 && c === SEG_COLORS[0]) c = SEG_COLORS[(i + 1) % SEG_COLORS.length];
+    const off = R.segOffset || 0;
+    let c = SEG_COLORS[(off + i) % SEG_COLORS.length];
+    if (R.ok && !R.open && i === R.nSeg - 1 && i > 0 && c === SEG_COLORS[off % SEG_COLORS.length]) c = SEG_COLORS[(off + i + 1) % SEG_COLORS.length];
     return c;
   }
 
@@ -827,6 +863,7 @@
     .obj.obst.sel{stroke:#fde047;stroke-width:3}
     .pile-top{fill:#94a3b8;stroke:#0f172a;stroke-width:1;pointer-events:none}
     .obj-label.sm{font-size:10.5px}
+    .layer-t{font:800 10.5px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#e0f2fe;letter-spacing:1px;text-anchor:middle;paint-order:stroke;stroke:#0b2a3c;stroke-width:3px;pointer-events:none}
     .obj-label{font:600 12px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#fff;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0f172a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
     .dim{font:600 11px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;fill:#fde047;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:#0f172a;stroke-width:3px;stroke-linejoin:round;pointer-events:none}
     .dim-w{fill:#fff}
@@ -894,12 +931,16 @@
     }
     out.push(`<g>${gl.join('')}</g>`);
 
-    const R = ui.R;
-    let boat = null;
-    if (R && !R.empty) {
+    const RA = ui.R;
+    const boats = [], layerLabels = [];
+    if (RA && !RA.empty) for (const R of RA.layers) {
       const L = R.lay;
       const pos = waving ? boomPositions(R, now) : R.staticPos;
       out.push(`<polyline class="plan" points="${PL(R.ringD.pts)}"/>`);
+      if (RA.nLayers > 1 && pos.length) {
+        const top = pos.reduce((a, b) => (b.y < a.y ? b : a));
+        layerLabels.push(`<text class="layer-t" x="${X(top.x).toFixed(1)}" y="${(Y(top.y) - 14).toFixed(1)}">LAPIS ${R.li + 1}</text>`);
+      }
 
       // sisi tanpa boom (mode terbuka)
       if (R.open) {
@@ -910,7 +951,7 @@
       }
 
       // dimensi jarak aman
-      if (R.d > 0 && R.longest && R.d * sc > 14) {
+      if (R.li === 0 && R.d > 0 && R.longest && R.d * sc > 14) {
         const { a, b, L: el } = R.longest;
         const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         const n = { x: (b.y - a.y) / el, y: -(b.x - a.x) / el };
@@ -956,7 +997,7 @@
         if (m1 >= sg.m1 - 1e-9 && sg.eff * sc > 30) {
           const mp = interpM(R, pos, (sg.m0 + sg.m1) / 2);
           const nx = Math.sin(mp.ang), ny = -Math.cos(mp.ang);
-          labels.push({ x: X(mp.x) + nx * (bw / 2 + 13), y: Y(mp.y) + ny * (bw / 2 + 13), n: i + 1, col });
+          labels.push({ x: X(mp.x) + nx * (bw / 2 + 13), y: Y(mp.y) + ny * (bw / 2 + 13), n: R.segOffset + i + 1, col });
         }
       });
       // sambungan antar segmen
@@ -986,11 +1027,11 @@
       pinsXY.forEach(({ pin, q }) => {
         const fill = pin.kind === 'start' ? '#22c55e' : pin.kind === 'end' ? '#ef4444' : '#fde047';
         const op = pin.kind === 'mid' && !pin.inCov ? ' opacity="0.45"' : '';
-        const attrs = interactive ? ` data-role="pin" data-kind="${pin.kind}" data-idx="${pin.idx ?? ''}" style="cursor:grab"` : '';
+        const attrs = interactive ? ` data-role="pin" data-kind="${pin.kind}" data-idx="${pin.idx ?? ''}" data-layer="${R.li}" style="cursor:grab"` : '';
         out.push(`<g${attrs}${op}><circle cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="17" fill="transparent"/><circle class="pin" cx="${X(q.x).toFixed(1)}" cy="${Y(q.y).toFixed(1)}" r="${pin.kind === 'mid' ? 7.5 : 9}" fill="${fill}"/><text class="pin-t" x="${X(q.x).toFixed(1)}" y="${(Y(q.y) + 0.5).toFixed(1)}">${pin.label}</text></g>`);
       });
 
-      if (ui.anim && prog < 1 && R.nSeg && !opt.static) boat = interpM(R, pos, visEnd);
+      if (ui.anim && prog < 1 && R.nSeg && !opt.static) boats.push(interpM(R, pos, visEnd));
     }
 
     // objek
@@ -1091,7 +1132,8 @@
     }
 
     // kapal penarik (simulasi pemasangan)
-    if (boat) {
+    out.push(...layerLabels);
+    for (const boat of boats) {
       out.push(`<g transform="translate(${X(boat.x).toFixed(1)},${Y(boat.y).toFixed(1)}) rotate(${(boat.ang / RAD).toFixed(1)})"><path d="M18,0 L8,-8 L-12,-8 L-12,8 L8,8 Z" fill="#fff" stroke="#0f172a" stroke-width="2"/><rect x="-7" y="-4.5" width="9" height="9" rx="1.5" fill="#f97316" stroke="#0f172a" stroke-width="1.2"/><path d="M-14,0 h-10" stroke="#e0f2fe" stroke-width="2" stroke-dasharray="2 3"/></g>`);
     }
 
@@ -1138,8 +1180,8 @@
   function contentPoints() {
     const pts = [];
     state.objects.forEach(o => { const w = worldPts(o); if (w) pts.push(...w); });
-    const R = ui.R && !ui.R.empty ? ui.R : null;
-    if (R) {
+    const RA = ui.R && !ui.R.empty ? ui.R : null;
+    if (RA) for (const R of RA.layers) {
       pts.push(...R.ringD.pts, ...R.staticPos);
       const ext = 3;
       R.ringD.pts.forEach((p, i) => { if (i % 8 === 0) { const q = G.pointAt(R.ringD, R.ringD.cum[i]); pts.push({ x: p.x + Math.sin(q.ang) * ext, y: p.y - Math.cos(q.ang) * ext }); } });
@@ -1190,7 +1232,7 @@
       const base = { start: p, moved: false, cx0: ui.view.cx, cy0: ui.view.cy };
       if (ui.drawing) { g = Object.assign({ type: 'draw' }, base); return; }
       if (e.button === 1) { g = Object.assign({ type: 'pan' }, base); return; }
-      if (role === 'pin') { g = Object.assign({ type: 'pin', kind: t.dataset.kind, idx: t.dataset.idx === '' ? -1 : +t.dataset.idx }, base); return; }
+      if (role === 'pin') { g = Object.assign({ type: 'pin', kind: t.dataset.kind, idx: t.dataset.idx === '' ? -1 : +t.dataset.idx, layer: +t.dataset.layer || 0 }, base); return; }
       if (role === 'vertex') { g = Object.assign({ type: 'vertex', id: t.dataset.id, idx: +t.dataset.idx }, base); return; }
       if (role === 'rotate') { g = Object.assign({ type: 'rotate', id: t.dataset.id }, base); return; }
       if (role === 'obj') {
@@ -1233,8 +1275,9 @@
           schedule();
           break;
         case 'pin': {
-          const R = ui.R;
-          if (!R || R.empty || !R.T) break;
+          if (!ui.R || ui.R.empty) break;
+          const R = ui.R.layers[g.layer] || ui.R;
+          if (!R.T) break;
           const pct = Math.round(G.nearestS(R.ringD, s2w(p.x, p.y)) / R.T * 1000) / 10 % 100;
           if (g.kind === 'start') state.startPos = pct;
           else if (g.kind === 'end') state.endPos = pct;
@@ -1376,16 +1419,23 @@
         <label class="field"><span>Disusun oleh</span><input type="text" data-scope="g" data-key="author" value="${esc(state.author)}" placeholder="Nama / fungsi (untuk laporan)"></label>
         <label class="field" style="margin-bottom:0"><span>Keterangan pekerjaan</span><textarea rows="2" data-scope="g" data-key="notes" placeholder="mis. Pekerjaan workover sumur X, durasi 3 hari">${esc(state.notes)}</textarea></label>
       </section>
-      <section class="card">
+      <section class="card" id="cardParams">
         <h3>Parameter Lintasan Boom</h3>
         <div class="field-row">
           ${numField(F('clearance', 'Jarak aman dari struktur', 'm', { step: 0.5, min: 0, max: 500 }), 'g', null, 'clearance', state.clearance)}
           ${numField(F('slack', 'Kelonggaran (slack)', '%', { step: 1, min: 0, max: 300 }), 'g', null, 'slack', state.slack)}
         </div>
         <input type="range" min="0" max="30" step="0.5" data-scope="g" data-key="clearance" value="${state.clearance}" aria-label="Jarak aman">
+        <div class="field-row">
+          <label class="field"><span>Jumlah lapis boom</span><select data-scope="g" data-key="layers">
+            <option value="1" ${state.layers === 1 ? 'selected' : ''}>1 lapis</option>
+            <option value="2" ${state.layers === 2 ? 'selected' : ''}>2 lapis (cadangan bila lapis 1 bocor)</option>
+            <option value="3" ${state.layers === 3 ? 'selected' : ''}>3 lapis</option></select></label>
+          ${state.layers > 1 ? numField(F('layerGap', 'Jarak antar lapis', 'm', { step: 0.5, min: 0.5, max: 50 }), 'g', null, 'layerGap', state.layerGap) : '<div></div>'}
+        </div>
         <p class="hint">Jarak aman = jarak boom dari tepi struktur. Slack = cadangan panjang karena boom melengkung kena arus/angin &amp; tidak bisa ditarik lurus.</p>
       </section>
-      <section class="card">
+      <section class="card" id="cardShapes">
         <h3>Tambah Struktur / Area</h3>
         <div class="shape-grid">${Object.entries(SHAPES).map(([k, s]) => `<button class="shape-btn" data-act="add" data-type="${k}">${shapeIcon(k)}<b>${s.name}</b><small>${s.desc}</small></button>`).join('')}</div>
       </section>
@@ -1536,13 +1586,13 @@
     const el = $('#tab-stock');
     const auto = state.mode === 'auto';
     el.innerHTML = `
-      <section class="card">
+      <section class="card" id="cardStock">
         <h3>Stok Oil Boom Tersedia</h3>
         <div class="stock-list">${state.stock.map(stockRow).join('') || '<p class="empty">Belum ada stok boom.</p>'}</div>
         <button class="btn sm dashed" data-act="stock-add">+ Tambah jenis boom</button>
         <p class="hint">Isi panjang per segmen (section) dan jumlah unit yang ada di gudang / kapal. Contoh: 2 unit × 15 m.</p>
       </section>
-      <section class="card">
+      <section class="card" id="cardMode">
         <h3>Cara Pemilihan</h3>
         <div class="seg">
           <button data-act="mode" data-v="auto" class="${auto ? 'on' : ''}">Otomatis (optimal)</button>
@@ -1612,7 +1662,7 @@
         <option value="anchor" ${val === 'anchor' ? 'selected' : ''}>Jangkar / pelampung di laut</option>
         <option value="structure" ${val === 'structure' ? 'selected' : ''}>Diikat ke struktur (kaki / railing)</option></select>`;
     el.innerHTML = `
-      <section class="card">
+      <section class="card" id="cardEnds">
         <h3>Ujung Boom</h3>
         <div class="seg">
           <button data-act="ends" data-v="closed" class="${open ? '' : 'on'}">Tertutup (ujung disambung)</button>
@@ -1627,7 +1677,7 @@
         <label class="field"><span>Diikat ke</span>${tieSel('endTie', state.endTie)}</label>` : ''}
         <p class="hint">Tip: titik tambat (bulatan A${open ? ', B' : ''} &amp; nomor pasak) bisa langsung <b>digeser di kanvas</b>.</p>
       </section>
-      <section class="card">
+      <section class="card" id="cardAnchors">
         <h3>Pasak / Jangkar Tengah <span class="count">${state.anchors.length}</span></h3>
         ${state.anchors.length ? `<div class="anchor-list">${state.anchors.map((a, i) => `
           <div class="anchor-row"><i class="pin-dot" style="background:#fde047">${i + 1}</i>
@@ -1644,7 +1694,7 @@
         <h3>Bentang Antar Titik Tambat</h3>
         <div id="spanDynamic"></div>
       </section>
-      <section class="card">
+      <section class="card" id="cardWave">
         <h3>Simulasi Ombak &amp; Arus</h3>
         <button class="btn block ${ui.waveOn ? 'wave-on' : 'primary'}" data-act="wave">${ui.waveOn ? ICON.pause + ' Hentikan simulasi ombak' : ICON.play + ' Mulai simulasi ombak'}</button>
         <label class="field"><span>Tinggi ombak <output data-out="waveH">${fmt(state.waveH, 1)} m</output></span><input type="range" min="0" max="3" step="0.1" data-scope="g" data-key="waveH" value="${state.waveH}"></label>
@@ -1681,17 +1731,17 @@
       o.textContent = k === 'waveH' ? `${fmt(state.waveH, 1)} m` : k === 'current' ? `${fmt(state.current, 0)}%` : k === 'waveDir' ? `${dirName(state.waveDir)} (${fmt(state.waveDir, 0)}°)` : `${fmt(state[k], 1)}%`;
     });
     if (!box) return;
-    if (!R || R.empty || !R.boom.spans.length) { box.innerHTML = '<p class="empty" style="padding:8px">Belum ada boom terpasang.</p>'; return; }
+    if (!R || R.empty || !R.layers.some(L => L.boom.spans.length)) { box.innerHTML = '<p class="empty" style="padding:8px">Belum ada boom terpasang.</p>'; return; }
     const H = state.waveH;
     let warn = false;
-    const rows = R.boom.spans.map((sp, i) => {
+    const rows = R.layers.map(L => (R.nLayers > 1 ? `<tr class="layer-h"><td colspan="4">Lapis ${L.li + 1}</td></tr>` : '') + L.boom.spans.map((sp, i) => {
       const A = swayAmp(sp, H);
       const c = state.current / 100;
       const inward = A + Math.max(0, curPush(sp, c) - sp.h * (1 - 0.5 * c));
-      const risk = inward > R.d;
+      const risk = inward > L.d;
       if (risk) warn = true;
       return `<tr${risk ? ' class="risk"' : ''}><td><b>${i + 1}</b><small>${esc(sp.from.split(' – ')[0])} → ${esc(sp.to.split(' – ')[0])}</small></td><td>${fmt(sp.boomLen)} m</td><td>${fmt(sp.h)} m</td><td>± ${fmt(A)} m${risk ? ' ⚠' : ''}</td></tr>`;
-    }).join('');
+    }).join('')).join('');
     box.innerHTML = `<table class="tbl"><thead><tr><th>Bentang</th><th>Panjang boom</th><th>Lengkung kendur</th><th>Ayunan ombak</th></tr></thead><tbody>${rows}</tbody></table>
       <p class="hint">${warn ? '⚠ Ada bentang yang bisa terdorong masuk melewati jarak aman (masuk ke bawah struktur rangka / menyentuh struktur padat). Tambah pasak, perpendek bentang, atau perbesar jarak aman.' : 'Bentang makin panjang = boom makin mudah bergeser. Tambah pasak untuk memperpendek bentang.'}</p>`;
   }
@@ -1740,11 +1790,27 @@
     let extra = '';
     if (!R.ok && state.mode === 'auto') extra = '<p class="small">Seluruh stok sudah dipakai tetapi masih kurang. Tambah stok boom atau kurangi jarak aman.</p>';
     if (!R.ok && state.mode === 'manual') { const tip = bestManualTip(R); if (tip) extra = `<p class="small">${tip}</p>`; }
-    let cum = 0;
-    const segList = R.segs.map((sg, i) => {
-      const a = cum; cum += sg.len;
-      return `<li><i style="--c:${segColor(R, i)}"></i><b>#${i + 1}</b><span class="nm">${esc(sg.t.name)}</span><small>${fmt(a)}–${fmt(cum)} m</small></li>`;
+    const segList = R.layers.map(L => {
+      let cum = 0;
+      const head = R.nLayers > 1 ? `<li class="layer-h">Lapis ${L.li + 1} · jarak ${fmt(L.d)} m · ${L.nSeg} segmen</li>` : '';
+      return head + L.segs.map((sg, i) => {
+        const a = cum; cum += sg.len;
+        return `<li><i style="--c:${segColor(L, i)}"></i><b>#${L.segOffset + i + 1}</b><span class="nm">${esc(sg.t.name)}</span><small>${fmt(a)}–${fmt(cum)} m</small></li>`;
+      }).join('');
     }).join('');
+    const layerTable = R.nLayers > 1 ? `<table class="tbl" style="margin-top:10px"><thead><tr><th>Lapis</th><th>Lintasan</th><th>Butuh</th><th>Dipakai</th><th></th></tr></thead><tbody>
+      ${R.layers.map(L => `<tr><td><b>${L.li + 1}</b><small>jarak ${fmt(L.d)} m</small></td><td>${fmt(L.P)} m</td><td>${fmt(L.req)} m</td><td>${fmt(L.effTotal)} m<small>${L.counts.map((c, i) => (c ? `${c}×${fmt(state.stock[i].len)}` : '')).filter(Boolean).join(' + ') || '–'}</small></td><td><span class="pill ${L.ok ? 'ok' : 'bad'}">${L.ok ? 'Cukup' : 'Kurang ' + fmt(-L.surplus) + ' m'}</span></td></tr>`).join('')}
+      </tbody></table>` : '';
+    const bulge = R.ok && R.effTotal > 0 ? `<section class="card">
+        <h3>Kenapa boom terlihat melengkung?</h3>
+        <p class="hint" style="margin-top:0">Kebutuhan dihitung dari <b>garis putus-putus</b> (lintasan paling rapat sejauh jarak aman), jadi menekan boom lebih rapat tidak mengurangi kebutuhan. Lengkungan di gambar adalah panjang boom yang <b>lebih</b> dari garis itu:</p>
+        <div class="calc">
+          <div class="calc-row"><span>Kelonggaran (slack ${fmt(sl)}%) – sengaja ditambahkan</span><b>${fmt(R.slackLen)} m</b></div>
+          <div class="calc-row"><span>Kelebihan karena pembulatan segmen utuh</span><b>${fmt(R.roundLen)} m</b></div>
+          <div class="calc-row total"><span>Total panjang lebih yang membuat lengkung</span><b>${fmt(R.slackLen + R.roundLen)} m</b></div>
+        </div>
+        <p class="hint">Agar lebih rapat: turunkan slack, pilih tampilan <b>“Ujung ditumpuk”</b> di tab Tambat (kelebihan pembulatan ditumpuk di ujung), tambah pasak, atau gunakan kombinasi panjang segmen yang lebih pas.</p>
+      </section>` : '';
     const nMid = R.mids.filter(m => m.inCov).length;
     const calcRows = R.open
       ? `<div class="calc-row total"><span>Panjang lintasan dari A ke B</span><b>${fmt(R.P, 2)} m</b></div>`
@@ -1764,16 +1830,18 @@
           <div class="metric"><span>Jumlah segmen</span><b>${R.nSeg} <small>unit</small></b></div>
           <div class="metric"><span>Sambungan</span><b>${R.joints} <small>titik</small></b></div>
           <div class="metric"><span>Total panjang boom</span><b>${fmt(R.total)} <small>m</small></b></div>
-          <div class="metric"><span>Titik tambat</span><b>${R.open ? 2 : 1} <small>ujung</small> + ${nMid} <small>pasak</small></b></div>
+          <div class="metric"><span>Titik tambat${R.nLayers > 1 ? ' / lapis' : ''}</span><b>${R.open ? 2 : 1} <small>ujung</small> + ${nMid} <small>pasak</small></b></div>
         </div>
       </section>
       <section class="card">
         <h3>Perhitungan Kebutuhan</h3>
         <div class="calc">
           ${calcRows}
-          <div class="calc-row"><span>+ Kelonggaran ${fmt(sl)}%</span><b>${fmt(R.req - R.P, 2)} m</b></div>
-          <div class="calc-row total grand"><span>= Total kebutuhan boom (L)</span><b>${fmt(R.req, 2)} m</b></div>
+          <div class="calc-row"><span>+ Kelonggaran ${fmt(sl)}%</span><b>${fmt(R.layers[0].req - R.P, 2)} m</b></div>
+          <div class="calc-row total grand"><span>= ${R.nLayers > 1 ? 'Kebutuhan lapis 1' : 'Total kebutuhan boom (L)'}</span><b>${fmt(R.layers[0].req, 2)} m</b></div>
+          ${R.nLayers > 1 ? `<div class="calc-row total grand"><span>= Total ${R.nLayers} lapis</span><b>${fmt(R.req, 2)} m</b></div>` : ''}
         </div>
+        ${layerTable}
         <p class="hint">${R.open ? 'L = panjang lintasan A→B × (1 + slack)' : 'L = (K + 2π·d) × (1 + slack)'}${state.joinLoss > 0 ? ` · panjang efektif tiap segmen dikurangi ${fmt(state.joinLoss, 2)} m untuk sambungan` : ''}</p>
       </section>
       <section class="card">
@@ -1785,6 +1853,7 @@
             <td>${Number.isFinite(x.need) ? `<span class="pill ${x.ok ? 'ok' : 'bad'}">${x.ok ? 'Cukup' : `Kurang ${x.need - x.t.qty}`}</span>` : ''}</td></tr>`).join('')}
         </tbody></table>` : '<p class="empty">Tambahkan stok boom di tab Stok Boom.</p>'}
       </section>
+      ${bulge}
       ${R.nSeg ? `<section class="card"><h3>Urutan Pemasangan</h3><ol class="seg-list">${segList}</ol>
         <p class="hint">Warna &amp; nomor sama dengan di kanvas, dimulai dari titik A searah jarum jam.</p></section>` : ''}`;
   }
@@ -1838,7 +1907,7 @@
     o[ks[ks.length - 1]] = val;
   }
 
-  const G_LIMITS = { clearance: [0, 500], slack: [0, 300], joinLoss: [0, 20], startPos: [0, 100], endPos: [0, 100], waveH: [0, 5], current: [0, 100], waveDir: [0, 360], anchorSpacing: [1, 500] };
+  const G_LIMITS = { layerGap: [0.5, 50], clearance: [0, 500], slack: [0, 300], joinLoss: [0, 20], startPos: [0, 100], endPos: [0, 100], waveH: [0, 5], current: [0, 100], waveDir: [0, 360], anchorSpacing: [1, 500] };
   const G_TEXT = { title: 120, author: 80, notes: 600 };
 
   function handleBind(el) {
@@ -1852,6 +1921,7 @@
       const lim = G_LIMITS[key];
       if (lim) val = clamp(val, lim[0], lim[1]);
       if (G_TEXT[key]) val = String(val).slice(0, G_TEXT[key]);
+      if (key === 'layers') { val = Math.round(clamp(num(val, 1), 1, 3)); rebuild = 'area'; }
       state[key] = val;
       if (key === 'startPos' || key === 'endPos') rebuild = null;
     } else if (scope === 'obj') {
@@ -2189,8 +2259,9 @@
     const calc = [['Mode ujung boom', R.open ? 'Terbuka – diikat di titik A dan B' : 'Tertutup – kedua ujung disambung di titik A']];
     if (R.open) calc.push(['Panjang lintasan A → B', `${fmt(R.P, 2)} m`]);
     else calc.push(['Keliling garis luar struktur (K)', `${fmt(R.hullP, 2)} m`], ['Jarak aman (d)', `${fmt(R.d, 2)} m`], ['Keliling lintasan = K + 2π·d', `${fmt(R.P, 2)} m`]);
-    calc.push(['Kelonggaran (slack)', `${fmt(state.slack)} %  (+${fmt(R.req - R.P, 2)} m)`],
-      ['Total kebutuhan boom (L)', `${fmt(R.req, 2)} m`],
+    calc.push(['Kelonggaran (slack)', `${fmt(state.slack)} %  (+${fmt(R.layers[0].req - R.P, 2)} m)`]);
+    if (R.nLayers > 1) R.layers.forEach(L => calc.push([`Lapis ${L.li + 1} (jarak ${fmt(L.d)} m)`, `lintasan ${fmt(L.P, 2)} m → butuh ${fmt(L.req, 2)} m, dipakai ${fmt(L.effTotal, 2)} m (${L.ok ? 'cukup' : 'kurang ' + fmt(-L.surplus, 2) + ' m'})`]));
+    calc.push([R.nLayers > 1 ? `Total kebutuhan ${R.nLayers} lapis (L)` : 'Total kebutuhan boom (L)', `${fmt(R.req, 2)} m`],
       ['Total panjang boom dipakai', `${fmt(R.total, 2)} m (${R.nSeg} segmen, ${R.joints} sambungan)`],
       ['Titik tambat', `${R.open ? 2 : 1} ujung + ${R.mids.filter(m => m.inCov).length} pasak`],
       ['Mode pemilihan stok', state.mode === 'auto' ? 'Otomatis (optimal)' : 'Manual']);
@@ -2203,10 +2274,9 @@
     });
 
     if (R.nSeg) {
-      let cum = 0;
       blocks.push({ t: 'h2', text: '3. Urutan Pemasangan Segmen' }, {
-        t: 'table', head: ['No', 'Warna', 'Jenis boom', 'Panjang', 'Posisi dari titik A'], widths: [0.08, 0.1, 0.42, 0.16, 0.24],
-        rows: R.segs.map((sg, i) => { const a = cum; cum += sg.len; return [`${i + 1}`, { text: '', swatch: segColor(R, i) }, sg.t.name, `${fmt(sg.len)} m`, `${fmt(a)} – ${fmt(cum)} m`]; })
+        t: 'table', head: ['No', 'Lapis', 'Warna', 'Jenis boom', 'Panjang', 'Posisi dari titik A'], widths: [0.07, 0.09, 0.09, 0.37, 0.14, 0.24],
+        rows: R.layers.flatMap(L => { let cum = 0; return L.segs.map((sg, i) => { const a = cum; cum += sg.len; return [`${L.segOffset + i + 1}`, `${L.li + 1}`, { text: '', swatch: segColor(L, i) }, sg.t.name, `${fmt(sg.len)} m`, `${fmt(a)} – ${fmt(cum)} m`]; }); })
       });
     }
 
@@ -2219,10 +2289,10 @@
     });
     blocks.push({ t: 'h2', text: '4. Titik Tambat' }, { t: 'table', head: ['Titik', 'Diikat ke', 'Jarak dari A (lintasan)', 'Koordinat X ; Y (m)'], widths: [0.32, 0.28, 0.2, 0.2], rows: pinRows });
 
-    if (R.boom.spans.length) {
+    if (R.layers.some(L => L.boom.spans.length)) {
       blocks.push({ t: 'h2', text: '5. Bentang Antar Titik Tambat' }, {
         t: 'table', head: ['Bentang', 'Panjang boom', 'Lengkung kendur', `Ayunan ombak ${fmt(state.waveH, 1)} m`], widths: [0.34, 0.22, 0.22, 0.22],
-        rows: R.boom.spans.map((sp, i) => [`${i + 1}. ${sp.from.split(' – ')[0]} → ${sp.to.split(' – ')[0]}`, `${fmt(sp.boomLen)} m`, `${fmt(sp.h)} m`, `± ${fmt(swayAmp(sp, state.waveH))} m`])
+        rows: R.layers.flatMap(L => L.boom.spans.map((sp, i) => [`${R.nLayers > 1 ? `L${L.li + 1} · ` : ''}${i + 1}. ${sp.from.split(' – ')[0]} → ${sp.to.split(' – ')[0]}`, `${fmt(sp.boomLen)} m`, `${fmt(sp.h)} m`, `± ${fmt(swayAmp(sp, state.waveH))} m`]))
       });
     }
 
@@ -2233,7 +2303,8 @@
 
     blocks.push({ t: 'h2', text: '7. Asumsi & Catatan' }, {
       t: 'bullets', items: [
-        `Jarak aman boom dari struktur ${fmt(state.clearance, 2)} m; kelonggaran (slack) ${fmt(state.slack)} %.`,
+        `Jarak aman boom dari struktur ${fmt(state.clearance, 2)} m; kelonggaran (slack) ${fmt(state.slack)} %${R.nLayers > 1 ? `; ${R.nLayers} lapis boom dengan jarak antar lapis ${fmt(state.layerGap, 2)} m (lapis luar sebagai cadangan bila lapis dalam bocor)` : ''}.`,
+        'Titik tambat (ujung & pasak) berlaku sama untuk setiap lapis.',
         `Kondisi simulasi: ombak ${fmt(state.waveH, 1)} m dari arah ${dirName(state.waveDir)}, arus/angin ${fmt(state.current, 0)} %.`,
         'Gambar menunjukkan bentuk boom kendur di antara titik tambat; simulasi ombak bersifat visual, bukan perhitungan hidrodinamika.',
         'Pada struktur rangka terbuka (kaki-kaki), boom yang kurang tambatan dapat terdorong masuk ke bawah struktur oleh ombak/arus.',
@@ -2366,7 +2437,7 @@
     document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target)) closeMenu(); });
     menu.addEventListener('click', e => {
       const b = e.target.closest('[data-menu]');
-      if (!b) return;
+      if (!b || b.dataset.menu === 'tour' || b.dataset.menu === 'landing') return;
       closeMenu();
       ({
         new: newPlan, save: saveFile, open: () => $('#fileInput').click(),
@@ -2447,6 +2518,7 @@
   }
 
   // ekspos untuk pengujian
-  window.OBApp = { get state() { return state; }, get result() { return ui.R; }, compute, SHAPES, reportDoc, toggleWave, boomPositions };
+  window.OBApp = { get state() { return state; }, get result() { return ui.R; }, compute, SHAPES, reportDoc, toggleWave, boomPositions, switchTab, playSim, fitView,
+    get waveOn() { return ui.waveOn; } };
   init();
 })();
