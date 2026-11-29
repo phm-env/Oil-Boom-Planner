@@ -162,6 +162,7 @@ svg { flex: none; }
 .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; min-width: 0; }
 .field > span { font-size: 12.5px; color: var(--ink-2); font-weight: 600; display: flex; justify-content: space-between; gap: 6px; }
 .field output { font-weight: 700; color: var(--brand-2); }
+.field textarea { width: 100%; border: 1px solid var(--line-2); border-radius: 9px; padding: 8px 10px; font-size: 16px; resize: vertical; font-family: inherit; }
 .field input[type=text], .field input[type=number], .field select, .input-unit {
   width: 100%; height: 40px; border: 1px solid var(--line-2); border-radius: 9px; background: #fff; padding: 0 10px;
   font-size: 16px;
@@ -254,6 +255,25 @@ input[type=range] { width: 100%; accent-color: var(--brand-2); height: 28px; }
 .seg button { flex: 1; height: 38px; border-radius: 8px; border: 0; background: transparent; font-weight: 600; color: var(--muted); font-size: 13.5px; }
 .seg button.on { background: #fff; color: var(--brand); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
 
+/* tambat */
+.pin-row { display: flex; align-items: center; gap: 8px; margin: 12px 0 6px; font-size: 14px; }
+.pin-dot { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; font-style: normal; font-weight: 800; font-size: 11px; color: #0f172a; border: 2px solid #0f172a; flex: none; }
+.anchor-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.anchor-row { display: flex; align-items: center; gap: 8px; }
+.anchor-row .input-unit { flex: 1; height: 38px; border: 1px solid var(--line-2); border-radius: 9px; }
+.btn-row { display: flex; gap: 8px; margin-bottom: 10px; }
+.btn-row .btn { flex: 1; }
+.btn:disabled { opacity: .45; cursor: default; }
+.auto-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
+.auto-row .field { margin-bottom: 0; }
+.auto-row .btn { height: 40px; }
+.btn.wave-on { background: #0369a1; border-color: #0369a1; color: #fff; }
+.btn.wave-on svg { fill: currentColor; stroke: none; }
+.tbl tr.risk td { background: #fff7ed; }
+.export-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.export-grid .btn { flex-direction: column; height: auto; padding: 10px 4px; gap: 4px; font-size: 13px; }
+.export-grid .btn svg { width: 22px; height: 22px; }
+
 /* results */
 .verdict { display: flex; gap: 14px; align-items: center; }
 .verdict.ok { background: linear-gradient(135deg, #f0fdf4, #dcfce7); }
@@ -336,7 +356,7 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
   .stage-tools { flex-direction: column; padding: 4px; gap: 3px; }
   .tool { width: 36px; height: 36px; }
   .tool-sep { display: none; }
-  .tool[data-tool=undo], .tool[data-tool=redo] { display: none; }
+  .tool[data-tool=undo], .tool[data-tool=redo], .tool[data-tool=snap] { display: none; }
   .status-chip { right: 62px; font-size: 12.5px; padding: 7px 10px; }
 }
 @media (max-width: 640px) {
@@ -353,6 +373,7 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
   .stock-fields .use-field { grid-column: 1 / -1; }
   .tabs button { font-size: 13.5px; gap: 4px; }
   .tabs button b { display: none; }
+  .export-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* ---------- print ---------- */
@@ -371,5 +392,11 @@ dialog::backdrop { background: rgba(15,23,42,.5); }
   #printArea th, #printArea td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; }
   #printArea th { background: #f1f5f9; }
   #printArea h2 { font-size: 14px; margin: 14px 0 4px; }
-  #printArea .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  #printArea .sw { display: inline-block; width: 12px; height: 12px; border: 1px solid #334155; vertical-align: middle; margin-right: 6px; }
+  #printArea tr.bold td { font-weight: 700; }
+  #printArea table.sign td { width: 33%; text-align: center; vertical-align: top; height: 90px; }
+  #printArea table.sign .sp { height: 50px; }
+  #printArea ul { margin: 4px 0 10px; padding-left: 18px; }
+  #printArea .foot { color: #888; font-size: 10px; text-align: right; margin-top: 10px; }
+  #printArea table, #printArea svg { break-inside: avoid; }
 }

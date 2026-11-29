@@ -16,11 +16,23 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
 2. **Stok oil boom**: daftar jenis boom (panjang per segmen + jumlah unit)
    - **Otomatis**: dicarikan kombinasi stok terbaik (sisa paling sedikit atau segmen paling sedikit)
    - **Manual**: coba sendiri dengan tombol − / + (misal cukup 1 atau perlu 2?)
-3. **Hasil & simulasi**
+3. **Tambat & ombak**
+   - Mode **tertutup** (kedua ujung disambung di titik A) atau **terbuka** (ujung A dan B diikat di dua titik; sisi B → A dianggap tertutup struktur)
+   - Tiap ujung bisa diikat ke **jangkar/pelampung** atau **ke struktur**
+   - **Pasak/jangkar tengah**: tambah satu per satu, atur otomatis tiap X m, atau ketik jaraknya
+   - Semua titik tambat (A, B, pasak) bisa **digeser langsung di kanvas**
+   - Boom digambar **kendur melengkung** di antara titik tambat; panjang gambar = panjang boom sebenarnya
+   - **Simulasi ombak & arus** (tinggi ombak, kekuatan arus, arah datang): bagian yang tidak ditambat bergerak, titik tambat diam
+   - Tabel bentang antar titik tambat: panjang, lengkung kendur, ayunan ombak, dan peringatan bila melebihi jarak aman
+4. **Hasil & simulasi**
    - Status CUKUP / KURANG, kekurangan ditandai garis merah di kanvas
    - Rincian rumus, tabel "jika pakai satu jenis saja", urutan pemasangan segmen
+   - Warna berbeda untuk tiap segmen (1, 2, 3 …) atau sesuai jenis stok
+   - Kelebihan boom bisa ditampilkan kendur alami, lingkaran melebar, atau ujung ditumpuk (menyambung seperti spiral)
    - Animasi kapal menarik boom satu per satu, dengan titik sambungan dan nomor segmen
-4. **Bagikan & laporan**: link rencana (WhatsApp/email), ekspor PNG, cetak/PDF, simpan/buka file `.json`, undo/redo, simpan otomatis di perangkat.
+5. **Laporan & berbagi**
+   - Ekspor **PDF** dan **Word (.docx)** siap cetak: gambar rencana, perhitungan, stok, urutan segmen, titik tambat, bentang, struktur, asumsi, dan kolom tanda tangan (Dibuat / Diperiksa / Disetujui)
+   - Ekspor gambar PNG, cetak langsung, link rencana (WhatsApp/email), simpan/buka file `.json`, undo/redo, simpan otomatis di perangkat
 
 ## Rumus
 
@@ -65,7 +77,8 @@ index.html            halaman utama
 css/style.css         tampilan (responsif desktop/HP + cetak)
 js/geometry.js        convex hull, lintasan offset, sampling path
 js/optimizer.js       pemilihan kombinasi segmen boom (dynamic programming)
-js/app.js             UI, kanvas SVG, simulasi, ekspor
+js/app.js             UI, kanvas SVG, model boom & titik tambat, simulasi ombak
+js/report.js          pembuat laporan PDF & Word (.docx) tanpa library eksternal
 sw.js                 service worker (mode offline)
 manifest.webmanifest  ikon & info "Add to Home Screen"
 ```

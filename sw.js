@@ -1,8 +1,8 @@
 /* Service worker sederhana: aplikasi tetap bisa dibuka tanpa internet */
-const CACHE = 'oil-boom-planner-v1';
+const CACHE = 'oil-boom-planner-v2';
 const ASSETS = [
   './', 'index.html', 'css/style.css',
-  'js/geometry.js', 'js/optimizer.js', 'js/app.js',
+  'js/geometry.js', 'js/optimizer.js', 'js/report.js', 'js/app.js',
   'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 self.addEventListener('install', e => {
