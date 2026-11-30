@@ -494,6 +494,12 @@
 
     let segOffset = 0;
     const layers = defs.map((D, li) => { const L = buildLayer(shared, D, countsL[li], sl, loss, segOffset); segOffset += L.nSeg; return L; });
+    // lanjutkan simulasi yang sedang berjalan (mis. saat slider ombak digeser) agar boom tidak melompat ke posisi diam
+    const prevLayers = ui.R && !ui.R.empty && ui.R.layers ? ui.R.layers : null;
+    if (prevLayers) layers.forEach((L, li) => {
+      const o = prevLayers[li];
+      if (o && o._sim && o.boom.samples.length === L.boom.samples.length) L._sim = Object.assign({}, o._sim, { chains: ropeChains(L), buf: null });
+    });
     const sum = f => layers.reduce((a, L) => a + f(L), 0);
     const reqTot = sum(L => L.req), effTot = sum(L => L.effTotal);
     const counts = state.stock.map((_, i) => countsL.reduce((a, c) => a + c[i], 0));
@@ -695,8 +701,195 @@
   /** Posisi titik-titik boom; t = detik (simulasi ombak) atau null (diam). */
   /** Posisi boom. Default: panjang boom tetap (tidak elastis). Opsi lama: boleh molor. */
   function boomPositions(R, t) {
-    if (state.boomStretch && t != null) return boomPositionsElastic(R, t);
-    return boomPositionsFixed(R, t);
+    if (t == null) return boomPositionsFixed(R, null);
+    if (state.boomStretch) return boomPositionsElastic(R, t);
+    return boomPositionsRope(R, t);
+  }
+
+  /* ---------- simulasi tali: inersia + panjang ruas tetap ---------- */
+  const SIM_TAU = 0.45; // detik: seberapa cepat boom mengejar dorongan ombak/arus (makin besar makin "berat")
+  const SIM_VMAX = 3;    // m/detik: batas kecepatan gerak boom (mencegah lompatan antar frame)
+  const SIM_BEND = 0.8;  // kekakuan lentur boom (0 = lemas seperti tali, 1 = sangat kaku)
+
+  /** Rantai yang dijaga panjangnya: tiap bentang (ujung tertambat) dan ujung bebas / ekor tumpukan. */
+  function ropeChains(R) {
+    const B = R.boom, S = B.samples, chains = [];
+    let i = 0;
+    while (i < S.length) {
+      const tail = !!S[i].tail, span = S[i].span;
+      let j = i;
+      while (j + 1 < S.length && !!S[j + 1].tail === tail && S[j + 1].span === span) j++;
+      const a = i > 0 ? i - 1 : i;
+      const sp = B.spans[span];
+      chains.push({ a, b: j, fixedEnd: !tail && sp && !sp.free });
+      i = j + 1;
+    }
+    return chains;
+  }
+
+  function pushOutSolids(R, X, Y, N) {
+    const polys = R.solidPolys;
+    if (!polys || !polys.length) return;
+    const margin = OBST_MARGIN;
+    for (const poly of polys) {
+      let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
+      for (const q of poly) { if (q.x < minx) minx = q.x; if (q.x > maxx) maxx = q.x; if (q.y < miny) miny = q.y; if (q.y > maxy) maxy = q.y; }
+      for (let i = 0; i < N; i++) {
+        const x = X[i], y = Y[i];
+        if (x < minx - margin || x > maxx + margin || y < miny - margin || y > maxy + margin) continue;
+        let inside = false, best = Infinity, bx = 0, by = 0;
+        for (let k = 0, m = poly.length - 1; k < poly.length; m = k++) {
+          const a = poly[m], b = poly[k];
+          if ((b.y > y) !== (a.y > y) && x < (a.x - b.x) * (y - b.y) / (a.y - b.y) + b.x) inside = !inside;
+          const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+          const u = L2 ? clamp(((x - a.x) * dx + (y - a.y) * dy) / L2, 0, 1) : 0;
+          const qx = a.x + dx * u, qy = a.y + dy * u, d = Math.hypot(x - qx, y - qy);
+          if (d < best) { best = d; bx = qx; by = qy; }
+        }
+        if (!inside && best >= margin) continue;
+        let nx = x - bx, ny = y - by, nl = Math.hypot(nx, ny);
+        if (nl < 1e-9) continue;
+        nx /= nl; ny /= nl;
+        if (inside) { nx = -nx; ny = -ny; }
+        X[i] = bx + nx * margin; Y[i] = by + ny * margin;
+      }
+    }
+  }
+
+  /** Proyeksikan rantai a..b agar setiap ruas kembali ke panjang aslinya dengan perubahan posisi sekecil mungkin. */
+  function projectChain(S, X, Y, a, b, rest, fixedEnd, sim) {
+    X[a] = rest[a].x; Y[a] = rest[a].y;
+    if (fixedEnd) { X[b] = rest[b].x; Y[b] = rest[b].y; }
+    const M = b - a; // jumlah ruas
+    if (M < 1) return;
+    const buf = sim.buf && sim.buf.n >= M + 2 ? sim.buf : (sim.buf = {
+      n: M + 2, nx: new Float64Array(M + 2), ny: new Float64Array(M + 2), C: new Float64Array(M + 2),
+      dg: new Float64Array(M + 2), lo: new Float64Array(M + 2), up: new Float64Array(M + 2), lam: new Float64Array(M + 2), cp: new Float64Array(M + 2)
+    });
+    const { nx, ny, C, dg, lo, up, lam, cp } = buf;
+    const wInv = j => (j === a || (fixedEnd && j === b) ? 0 : 1);
+    for (let it = 0; it < 10; it++) {
+      let maxErr = 0;
+      for (let k = 1; k <= M; k++) {
+        const i = a + k;
+        const dx = X[i] - X[i - 1], dy = Y[i] - Y[i - 1];
+        let d = Math.hypot(dx, dy);
+        if (d < 1e-9) { nx[k] = S[i].n.y; ny[k] = -S[i].n.x; d = 0; }
+        else { nx[k] = dx / d; ny[k] = dy / d; }
+        C[k] = d - (S[i].m - S[i - 1].m);
+        maxErr = Math.max(maxErr, Math.abs(C[k]));
+      }
+      if (maxErr < 1e-5) break;
+      // (J W Jᵀ) λ = -C  → tridiagonal
+      for (let k = 1; k <= M; k++) {
+        const i = a + k;
+        dg[k] = wInv(i) + wInv(i - 1) + 1e-9;
+        lo[k] = k > 1 ? -wInv(i - 1) * (nx[k - 1] * nx[k] + ny[k - 1] * ny[k]) : 0;
+        up[k] = k < M ? -wInv(i) * (nx[k] * nx[k + 1] + ny[k] * ny[k + 1]) : 0;
+      }
+      // algoritma Thomas
+      cp[1] = up[1] / dg[1]; lam[1] = -C[1] / dg[1];
+      for (let k = 2; k <= M; k++) {
+        const den = dg[k] - lo[k] * cp[k - 1];
+        cp[k] = up[k] / den;
+        lam[k] = (-C[k] - lo[k] * lam[k - 1]) / den;
+      }
+      for (let k = M - 1; k >= 1; k--) lam[k] -= cp[k] * lam[k + 1];
+      // Δp_j = w_j (λ_j n_j − λ_{j+1} n_{j+1})
+      for (let k = 0; k <= M; k++) {
+        const j = a + k, w = wInv(j);
+        if (!w) continue;
+        let gx = 0, gy = 0;
+        if (k >= 1) { gx += lam[k] * nx[k]; gy += lam[k] * ny[k]; }
+        if (k + 1 <= M) { gx -= lam[k + 1] * nx[k + 1]; gy -= lam[k + 1] * ny[k + 1]; }
+        X[j] += w * gx; Y[j] += w * gy;
+      }
+    }
+  }
+
+  function boomPositionsRope(R, t) {
+    const B = R.boom, S = B.samples, N = S.length;
+    if (!N) return [];
+    let sim = R._sim;
+    if (!sim || t < sim.t - 1e-9 || t - sim.t > 3) {
+      const st = R.staticPos;
+      sim = R._sim = { t, X: Float64Array.from(st, p => p.x), Y: Float64Array.from(st, p => p.y), chains: ropeChains(R) };
+    }
+    const dt = Math.min(0.1, Math.max(0, t - sim.t));
+    sim.t = t;
+    const X = sim.X, Y = sim.Y, rest = R.staticPos;
+    const PX = Float64Array.from(X), PY = Float64Array.from(Y); // posisi frame sebelumnya
+    // bentuk yang "diinginkan" ombak & arus saat ini: seluruh boom terdorong SEARAH arus/ombak
+    // (bukan tegak lurus lintasan, yang membuat garis terlipat di sudut). Makin jauh dari titik tambat makin besar.
+    // Karena panjang boom tetap, boom hanya bisa bergerak sejauh kelonggaran yang ada.
+    const wp = waveParams();
+    const B2 = R.boom;
+    const push = B2.spans.map(sp => curPush(sp, wp.c) * (1 + 0.15 * Math.sin(0.6 * t + sp.i * 1.7)));
+    const amp = B2.spans.map(sp => swayAmp(sp, wp.H));
+    const target = new Array(N);
+    for (let i = 0; i < N; i++) {
+      const s0 = S[i], r0 = rest[i];
+      const ph = wp.k * (s0.p.x * wp.tr.x + s0.p.y * wp.tr.y) - wp.om * t;
+      const mag = s0.f * (push[s0.span] + amp[s0.span] * (Math.sin(ph) + 0.3 * Math.sin(2.3 * ph + 1.3)));
+      target[i] = { x: r0.x + wp.tr.x * mag, y: r0.y + wp.tr.y * mag };
+    }
+    // bila bentuk target lebih pendek dari boom, kelebihan boom terbawa ke hilir sampai tegang (bukan menggumpal/terlipat)
+    for (const c of sim.chains) {
+      if (!c.fixedEnd || c.b - c.a < 2) continue;
+      const Lc = S[c.b].m - S[c.a].m;
+      const lenE = e => {
+        let L = 0, px = target[c.a].x, py = target[c.a].y;
+        for (let i = c.a + 1; i <= c.b; i++) {
+          const x = target[i].x + wp.tr.x * S[i].f * e, y = target[i].y + wp.tr.y * S[i].f * e;
+          L += Math.hypot(x - px, y - py); px = x; py = y;
+        }
+        return L;
+      };
+      if (lenE(0) >= Lc) continue;
+      let lo = 0, hi = Math.max(0.5, Lc * 0.1), guard = 0;
+      while (lenE(hi) < Lc && guard++ < 20) { lo = hi; hi *= 2; }
+      for (let it = 0; it < 24; it++) { const mid = (lo + hi) / 2; if (lenE(mid) < Lc) lo = mid; else hi = mid; }
+      const e = (lo + hi) / 2;
+      for (let i = c.a + 1; i < c.b; i++) { target[i].x += wp.tr.x * S[i].f * e; target[i].y += wp.tr.y * S[i].f * e; }
+    }
+    const k = 1 - Math.exp(-dt / SIM_TAU);
+    for (let i = 0; i < N; i++) { X[i] += (target[i].x - X[i]) * k; Y[i] += (target[i].y - Y[i]) * k; }
+    const step = SIM_VMAX * dt;
+    const capSpeed = () => {
+      for (let i = 0; i < N; i++) {
+        const dx = X[i] - PX[i], dy = Y[i] - PY[i], d = Math.hypot(dx, dy);
+        if (d > step && d > 1e-12) { X[i] = PX[i] + dx * step / d; Y[i] = PY[i] + dy * step / d; }
+      }
+    };
+    // tabrakan, panjang ruas tetap, dan batas kecepatan dipenuhi bersama (diulang beberapa kali)
+    // kekakuan lentur: boom tidak bisa terlipat tajam, tekukan dihaluskan sebelum panjang dikoreksi
+    const bend = () => {
+      for (const c of sim.chains) {
+        const last = c.fixedEnd ? c.b - 1 : c.b - 1;
+        for (let rep = 0; rep < 4; rep++) {
+          for (let i = c.a + 1; i <= last; i++) {
+            const mx = (X[i - 1] + X[i + 1]) / 2, my = (Y[i - 1] + Y[i + 1]) / 2;
+            X[i] += (mx - X[i]) * SIM_BEND; Y[i] += (my - Y[i]) * SIM_BEND;
+          }
+        }
+      }
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      bend();
+      pushOutSolids(R, X, Y, N);
+      resolveObstaclesXY(R, X, Y, N);
+      for (const c of sim.chains) projectChain(S, X, Y, c.a, c.b, rest, c.fixedEnd, sim);
+      capSpeed();
+    }
+    // penutup: panjang dan tabrakan bergantian, diakhiri tabrakan (boom tidak boleh menembus struktur padat / tiang)
+    for (let rep = 0; rep < 3; rep++) {
+      for (const c of sim.chains) projectChain(S, X, Y, c.a, c.b, rest, c.fixedEnd, sim);
+      pushOutSolids(R, X, Y, N);
+      resolveObstaclesXY(R, X, Y, N);
+    }
+    const pts = new Array(N);
+    for (let i = 0; i < N; i++) pts[i] = { x: X[i], y: Y[i] };
+    return pts;
   }
 
   function golden(f, a, b, iters) {
@@ -833,6 +1026,9 @@
           for (let it = 0; it < 32; it++) { const mid = (a + b) / 2; if (lenAt(mid, beta) < T) a = mid; else b = mid; }
           g = (a + b) / 2;
         }
+        return finish(g, beta);
+      };
+      const finish = (g, beta) => {
         lenAt(g, beta);
         const cum = new Float64Array(n);
         for (let k = 1; k < n; k++) cum[k] = cum[k - 1] + Math.hypot(X[k] - X[k - 1], Y[k] - Y[k - 1]);
@@ -935,6 +1131,33 @@
           const wa = 1 - u, wb = u, norm = 1 / Math.max(0.5, wa * wa + wb * wb);
           a.x += ex * k * wa * norm; a.y += ey * k * wa * norm;
           b.x += ex * k * wb * norm; b.y += ey * k * wb * norm;
+          moved = true;
+        }
+      }
+      if (!moved) break;
+    }
+  }
+
+  function resolveObstaclesXY(R, X, Y, N) {
+    const C = R.obstCircles;
+    if (!C || !C.length || N < 2) return;
+    for (let it = 0; it < 4; it++) {
+      let moved = false;
+      for (const c of C) {
+        const rr = c.r;
+        for (let i = 0; i < N - 1; i++) {
+          const ax = X[i], ay = Y[i], bx = X[i + 1], by = Y[i + 1];
+          if (Math.min(ax, bx) > c.x + rr || Math.max(ax, bx) < c.x - rr || Math.min(ay, by) > c.y + rr || Math.max(ay, by) < c.y - rr) continue;
+          const dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+          const u = L2 ? clamp(((c.x - ax) * dx + (c.y - ay) * dy) / L2, 0, 1) : 0;
+          let ex = ax + dx * u - c.x, ey = ay + dy * u - c.y;
+          const dist = Math.hypot(ex, ey);
+          if (dist >= rr - 1e-6) continue;
+          if (dist < 1e-6) { const n = R.boom.samples[i].n; ex = n.x; ey = n.y; } else { ex /= dist; ey /= dist; }
+          const kk = rr - dist + 1e-3;
+          const wa = 1 - u, wb = u, norm = 1 / Math.max(0.5, wa * wa + wb * wb);
+          X[i] += ex * kk * wa * norm; Y[i] += ey * kk * wa * norm;
+          X[i + 1] += ex * kk * wb * norm; Y[i + 1] += ey * kk * wb * norm;
           moved = true;
         }
       }

@@ -28,6 +28,7 @@ Bisa dibuka di **desktop maupun HP** lewat GitHub Pages, dan tetap bisa dipakai 
    - Boom digambar **kendur melengkung** di antara titik tambat; panjang gambar = panjang boom sebenarnya
    - **Simulasi ombak & arus** (tinggi ombak, kekuatan arus, arah datang): bagian yang tidak ditambat bergerak, titik tambat diam
    - **Panjang boom tetap (tidak elastis)** saat simulasi: boom plastik tidak bisa molor, jadi gerakan di antara dua titik tambat dibatasi oleh kelonggaran (slack) yang ada; bentang yang tegang nyaris tidak bergeser. Tersedia opsi lama "boleh memanjang-memendek" bila ingin membandingkan
+   - Simulasi memakai model tali: boom punya inersia (bergerak halus, tidak melompat antar frame), batas kecepatan, kekakuan lentur (tidak terlipat tajam), panjang ruas tetap, serta terdorong searah arus/ombak; struktur padat dan tiang tetap tidak bisa ditembus
    - Struktur bisa diset **padat** atau **rangka terbuka (kaki-kaki)**: pada rangka terbuka, boom yang kurang tambatan bisa terdorong masuk ke bawah struktur; pada struktur padat boom tertahan di tepinya
    - **Tiang / penghalang padat** dan **deret tiang** (pancang, dolphin, pelampung): tidak ikut dilingkari, tidak bisa ditembus boom – boom terlihat menabrak, tertahan, atau membelok di sekitarnya; bisa juga jadi titik ikat tali
    - Tabel bentang antar titik tambat: panjang, lengkung kendur, ayunan ombak, dan peringatan bila melebihi jarak aman
