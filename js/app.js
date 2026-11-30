@@ -235,7 +235,7 @@
       ends: 'closed', startPos: 0, endPos: 50, startTie: 'anchor', endTie: 'structure',
       anchors: [33.3, 66.7], anchorSpacing: 10,
       waveH: 0.8, current: 30, waveDir: 45,
-      excessView: 'slack', colorMode: 'segment',
+      excessView: 'slack', colorMode: 'segment', boomStretch: false,
       objects: [makeObj('isosceles', { name: 'Flare', p: { mode: 'bs', b: 6, s: 8 } })],
       stock: defaultStock()
     };
@@ -328,6 +328,7 @@
       waveDir: clamp(num(s.waveDir, 45), 0, 360),
       excessView: ['slack', 'expand', 'overlap'].includes(s.excessView) ? s.excessView : 'slack',
       colorMode: s.colorMode === 'type' ? 'type' : 'segment',
+      boomStretch: s.boomStretch === true,
       objects: [], stock: []
     };
     if (Array.isArray(s.objects)) {
@@ -624,7 +625,7 @@
     const D = R.ringD;
     const { v0, covLen, Lr, Mmain, w0, tailLen, pinsRel, freeEnd } = R.lay;
     const spans = [], samples = [];
-    const step = Math.max(0.35, (Lr + tailLen) / 3000);
+    const step = Math.max(0.35, (Lr + tailLen) / 700);
     for (let i = 0; i < pinsRel.length - 1; i++) {
       const a = pinsRel[i], b = pinsRel[i + 1], L = b - a;
       if (L <= 1e-6) continue;
@@ -673,7 +674,7 @@
         const rs = ringSample(D, v0 + v, clamp(sp.L * 0.18, 0.6, 5));
         const u = clamp((v - sp.a) / sp.L, 0, 1);
         const sm = clamp(t / ramp, 0, 1), e = sm * sm * (3 - 2 * sm);
-        samples.push(Object.assign({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e }, sampleLimits(R, rs.p, rs.n, w0 + gap * e + envF(u, sp.free) * sp.h)));
+        samples.push(Object.assign({ m: Mmain + t, p: rs.p, n: rs.n, f: envF(u, sp.free), span: sp.i, extra: gap * e, tail: true }, sampleLimits(R, rs.p, rs.n, w0 + gap * e + envF(u, sp.free) * sp.h)));
       }
     }
     return { spans, samples };
@@ -692,7 +693,176 @@
   const curPush = (sp, c) => c * clamp(sp.L * 0.3, 0.5, 14);
 
   /** Posisi titik-titik boom; t = detik (simulasi ombak) atau null (diam). */
+  /** Posisi boom. Default: panjang boom tetap (tidak elastis). Opsi lama: boleh molor. */
   function boomPositions(R, t) {
+    if (state.boomStretch && t != null) return boomPositionsElastic(R, t);
+    return boomPositionsFixed(R, t);
+  }
+
+  function golden(f, a, b, iters) {
+    const r = 0.6180339887;
+    let c = b - r * (b - a), d = a + r * (b - a), fc = f(c), fd = f(d);
+    for (let i = 0; i < iters; i++) {
+      if (fc < fd) { b = d; d = c; fd = fc; c = b - r * (b - a); fc = f(c); }
+      else { a = c; c = d; fc = fd; d = a + r * (b - a); fd = f(d); }
+    }
+    const g = (a + b) / 2;
+    return { g, L: f(g) };
+  }
+
+  /**
+   * Boom tidak elastis: panjang tiap bentang selalu sama dengan panjang boom sebenarnya.
+   * - Bentang yang kedua ujungnya tertambat: bentuk dicari dengan mengatur "gembung" (g) agar panjang pas;
+   *   bila ombak/arus terlalu kuat untuk kelonggaran yang ada, gerakannya diredam (β < 1).
+   * - Ujung bebas / ekor tumpukan: bergerak seperti rantai dengan panjang segmen tetap.
+   */
+  function boomPositionsFixed(R, t) {
+    const B = R.boom;
+    if (!B.samples.length) return [];
+    const on = t != null;
+    const wp = waveParams();
+    const S = B.samples, N = S.length;
+    const w0 = R.lay.w0;
+    const push = B.spans.map(sp => (on ? curPush(sp, wp.c) * (1 + 0.15 * Math.sin(0.6 * t + sp.i * 1.7)) : 0));
+    const amp = B.spans.map(sp => (on ? swayAmp(sp, wp.H) : 0));
+    const base = new Float64Array(N), dyn = new Float64Array(N);
+    for (let i = 0; i < N; i++) {
+      const s = S[i];
+      base[i] = w0 + s.extra;
+      if (on) {
+        let d = s.f * push[s.span] * (s.n.x * wp.tr.x + s.n.y * wp.tr.y);
+        const ph = wp.k * (s.p.x * wp.tr.x + s.p.y * wp.tr.y) - wp.om * t;
+        d += s.f * amp[s.span] * (Math.sin(ph) + 0.3 * Math.sin(2.3 * ph + 1.3));
+        dyn[i] = d;
+      }
+    }
+    const pts = new Array(N);
+    const px = (i, w) => ({ x: S[i].p.x + S[i].n.x * w, y: S[i].p.y + S[i].n.y * w });
+    const clampW = (i, w) => (w < S[i].lo ? S[i].lo : w > S[i].hi ? S[i].hi : w);
+
+    // kelompokkan sampel menjadi "run" (satu bentang / satu ekor)
+    const runs = [];
+    for (let i = 0; i < N; i++) {
+      const key = (S[i].tail ? 't' : 's') + S[i].span;
+      const cur = runs[runs.length - 1];
+      if (cur && cur.key === key) cur.i1 = i; else runs.push({ key, i0: i, i1: i, tail: !!S[i].tail, span: S[i].span });
+    }
+
+    const SLOPE = 0.6;
+    for (const run of runs) {
+      const { i0, i1, span } = run;
+      const sp = B.spans[span];
+      const n = i1 - i0 + 1;
+      const free = run.tail || sp.free;
+
+      if (free) {
+        // rantai dengan panjang segmen tetap (follow-the-leader)
+        let prev, dirx = 1, diry = 0;
+        let start = i0;
+        if (run.tail && i0 > 0 && pts[i0 - 1]) prev = pts[i0 - 1];
+        else { pts[i0] = px(i0, clampW(i0, base[i0] + dyn[i0] + S[i0].f * sp.h)); prev = pts[i0]; start = i0 + 1; }
+        for (let i = start; i <= i1; i++) {
+          const des = px(i, clampW(i, base[i] + dyn[i] + S[i].f * sp.h));
+          let dx = des.x - prev.x, dy = des.y - prev.y;
+          const dl = Math.hypot(dx, dy);
+          if (dl > 1e-9) { dirx = dx / dl; diry = dy / dl; }
+          const ds = S[i].m - S[i - 1].m;
+          pts[i] = { x: prev.x + dirx * ds, y: prev.y + diry * ds };
+          prev = pts[i];
+        }
+        continue;
+      }
+
+      // bentang tertambat di kedua ujung
+      const boomLen = S[i1].m - S[i0].m;
+      const wArr = new Float64Array(n), dP = new Float64Array(n), dN = new Float64Array(n);
+      const X = new Float64Array(n), Y = new Float64Array(n);
+      const fill = (g, beta) => {
+        for (let k = 0; k < n; k++) {
+          const i = i0 + k, wf = base[i] + beta * dyn[i] + g * S[i].f;
+          const c = wf < S[i].lo ? S[i].lo : wf > S[i].hi ? S[i].hi : wf;
+          wArr[k] = wf;
+          dP[k] = c > wf ? c - wf : 0;
+          dN[k] = c < wf ? c - wf : 0;
+        }
+        // tahan di sekitar penghalang secara landai (bentuk V), bukan tusukan
+        let any = false;
+        for (let k = 0; k < n; k++) if (dP[k] !== 0 || dN[k] !== 0) { any = true; break; }
+        if (any) {
+          let runv = 0;
+          for (let k = 0; k < n; k++) { const ds = k ? S[i0 + k].m - S[i0 + k - 1].m : 0; runv = Math.max(dP[k], runv - SLOPE * ds); dP[k] = runv; }
+          runv = 0;
+          for (let k = n - 1; k >= 0; k--) { const ds = k < n - 1 ? S[i0 + k + 1].m - S[i0 + k].m : 0; runv = Math.max(dP[k], runv - SLOPE * ds); dP[k] = runv; }
+          runv = 0;
+          for (let k = 0; k < n; k++) { const ds = k ? S[i0 + k].m - S[i0 + k - 1].m : 0; runv = Math.min(dN[k], runv + SLOPE * ds); dN[k] = runv; }
+          runv = 0;
+          for (let k = n - 1; k >= 0; k--) { const ds = k < n - 1 ? S[i0 + k + 1].m - S[i0 + k].m : 0; runv = Math.min(dN[k], runv + SLOPE * ds); dN[k] = runv; }
+        }
+        let L = 0;
+        for (let k = 0; k < n; k++) {
+          const i = i0 + k;
+          const gate = Math.min(1, S[i].f / 0.2); // titik tambat tetap diam
+          let w = wArr[k] + (dP[k] + dN[k]) * gate;
+          w = w < S[i].lo ? S[i].lo : w > S[i].hi ? S[i].hi : w;
+          X[k] = S[i].p.x + S[i].n.x * w; Y[k] = S[i].p.y + S[i].n.y * w;
+          if (k) L += Math.hypot(X[k] - X[k - 1], Y[k] - Y[k - 1]);
+        }
+        return L;
+      };
+      const lenAt = (g, beta) => fill(g, beta);
+      const gLo = -boomLen, gHi = boomLen;
+      // cari bentuk dengan panjang busur = T, lalu sebar titik merata sepanjang busur
+      const solveFor = T => {
+        let beta = 1;
+        let m = golden(g => lenAt(g, 1), gLo, gHi, 22);
+        if (m.L > T) {
+          // kelonggaran tidak cukup untuk gerakan sebesar ini, jadi gerakan diredam
+          let lo = 0, hi = 1;
+          for (let it = 0; it < 12; it++) {
+            const mid = (lo + hi) / 2;
+            const mm = golden(g => lenAt(g, mid), gLo, gHi, 16);
+            if (mm.L > T) hi = mid; else lo = mid;
+          }
+          beta = lo;
+          m = golden(g => lenAt(g, beta), gLo, gHi, 22);
+        }
+        let g = m.g;
+        if (m.L < T) {
+          let a = m.g, b = m.g + Math.max(0.5, T * 0.1), guard = 0;
+          while (lenAt(b, beta) < T && guard++ < 24) b = m.g + (b - m.g) * 2;
+          for (let it = 0; it < 32; it++) { const mid = (a + b) / 2; if (lenAt(mid, beta) < T) a = mid; else b = mid; }
+          g = (a + b) / 2;
+        }
+        lenAt(g, beta);
+        const cum = new Float64Array(n);
+        for (let k = 1; k < n; k++) cum[k] = cum[k - 1] + Math.hypot(X[k] - X[k - 1], Y[k] - Y[k - 1]);
+        const tot = cum[n - 1] || 1;
+        const out = new Array(n);
+        let j = 0;
+        for (let k = 0; k < n; k++) {
+          const target = k === n - 1 ? tot : (k / (n - 1)) * tot;
+          while (j < n - 2 && cum[j + 1] < target) j++;
+          const seg = cum[j + 1] - cum[j];
+          const u = seg > 1e-12 ? (target - cum[j]) / seg : 0;
+          out[k] = { x: X[j] + (X[j + 1] - X[j]) * u, y: Y[j] + (Y[j + 1] - Y[j]) * u };
+        }
+        let Lr = 0;
+        for (let k = 1; k < n; k++) Lr += Math.hypot(out[k].x - out[k - 1].x, out[k].y - out[k - 1].y);
+        return { out, Lr };
+      };
+      let r = solveFor(boomLen);
+      // titik yang disebar merata memotong tikungan tajam sehingga sedikit lebih pendek; koreksi sekali lagi
+      if (r.Lr < boomLen * 0.9985) {
+        const r2 = solveFor(Math.min(boomLen * 1.06, boomLen * (boomLen / r.Lr)));
+        if (Math.abs(r2.Lr - boomLen) < Math.abs(r.Lr - boomLen)) r = r2;
+      }
+      for (let k = 0; k < n; k++) pts[i0 + k] = r.out[k];
+    }
+    resolveObstacles(R, pts);
+    return pts;
+  }
+
+  function boomPositionsElastic(R, t) {
     const B = R.boom;
     if (!B.samples.length) return [];
     const on = t != null;
@@ -1700,7 +1870,10 @@
         <label class="field"><span>Tinggi ombak <output data-out="waveH">${fmt(state.waveH, 1)} m</output></span><input type="range" min="0" max="3" step="0.1" data-scope="g" data-key="waveH" value="${state.waveH}"></label>
         <label class="field"><span>Kekuatan arus / angin <output data-out="current">${fmt(state.current, 0)}%</output></span><input type="range" min="0" max="100" step="5" data-scope="g" data-key="current" value="${state.current}"></label>
         <label class="field"><span>Ombak datang dari <output data-out="waveDir">${dirName(state.waveDir)} (${fmt(state.waveDir, 0)}°)</output></span><input type="range" min="0" max="355" step="5" data-scope="g" data-key="waveDir" value="${state.waveDir}"></label>
-        <p class="hint">Bagian boom yang tidak ditambat ikut bergerak kiri-kanan. Titik tambat tetap diam. Ini visualisasi sederhana, bukan perhitungan hidrodinamika.</p>
+        <label class="field"><span>Panjang boom saat bergerak</span><select data-scope="g" data-key="boomStretch">
+          <option value="0" ${state.boomStretch ? '' : 'selected'}>Tetap (boom tidak elastis, realistis)</option>
+          <option value="1" ${state.boomStretch ? 'selected' : ''}>Boleh memanjang-memendek (visual lama)</option></select></label>
+        <p class="hint">Mode tetap: panjang boom tidak berubah, jadi gerakan di antara dua titik tambat dibatasi oleh kelonggaran (slack) yang ada. Bentang yang tegang nyaris tidak bergeser. Ini visualisasi sederhana, bukan perhitungan hidrodinamika.</p>
       </section>
       <section class="card">
         <h3>Tampilan Boom</h3>
@@ -1922,6 +2095,7 @@
       if (lim) val = clamp(val, lim[0], lim[1]);
       if (G_TEXT[key]) val = String(val).slice(0, G_TEXT[key]);
       if (key === 'layers') { val = Math.round(clamp(num(val, 1), 1, 3)); rebuild = 'area'; }
+      if (key === 'boomStretch') val = val === '1';
       state[key] = val;
       if (key === 'startPos' || key === 'endPos') rebuild = null;
     } else if (scope === 'obj') {
@@ -2306,7 +2480,7 @@
         `Jarak aman boom dari struktur ${fmt(state.clearance, 2)} m; kelonggaran (slack) ${fmt(state.slack)} %${R.nLayers > 1 ? `; ${R.nLayers} lapis boom dengan jarak antar lapis ${fmt(state.layerGap, 2)} m (lapis luar sebagai cadangan bila lapis dalam bocor)` : ''}.`,
         'Titik tambat (ujung & pasak) berlaku sama untuk setiap lapis.',
         `Kondisi simulasi: ombak ${fmt(state.waveH, 1)} m dari arah ${dirName(state.waveDir)}, arus/angin ${fmt(state.current, 0)} %.`,
-        'Gambar menunjukkan bentuk boom kendur di antara titik tambat; simulasi ombak bersifat visual, bukan perhitungan hidrodinamika.',
+        `Gambar menunjukkan bentuk boom kendur di antara titik tambat; simulasi ombak bersifat visual, bukan perhitungan hidrodinamika. ${state.boomStretch ? 'Pada simulasi, panjang boom boleh berubah.' : 'Pada simulasi, panjang boom dianggap tetap (tidak elastis).'}`,
         'Pada struktur rangka terbuka (kaki-kaki), boom yang kurang tambatan dapat terdorong masuk ke bawah struktur oleh ombak/arus.',
         'Tiang / penghalang padat tidak ikut dilingkari; boom digambar menabrak atau membelok di sekitarnya.',
         'Angka bersifat perencanaan; sesuaikan dengan SOP oil spill response dan kondisi aktual di lapangan.'
